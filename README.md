@@ -18,9 +18,15 @@ Hold **right Option** (macOS) or **F9** (elsewhere) while you speak. **F10** tog
 `TEACH_PTT`, `TEACH_TOGGLE`, `TEACH_STOP` in `.env`. By default the teacher is silent and writes on the canvas; run `python3 setup.py --speak`
 to let it talk too.
 
+## How it teaches
+
+Socratic and scaffolded: it opens with a question, makes you predict before it demonstrates, gives hints before answers, and ends with a check.
+Everything is built live on the canvas: a title and step dots, one question at a time, draggable diagrams, a pen that draws arrows and labels as it
+explains, maths typeset with KaTeX, and buttons to answer. `PLAYBOOK.md` is the teacher's training; `examples/` are worked lessons.
+
 ## Files
 
 `server.py` MCP tools and canvas page, `listen.py` push-to-talk, `speech.py` Deepgram helpers, `setup.py` one-shot setup,
-`page.html` the canvas, `CLAUDE.md` the teacher's instructions.
+`page.html` the canvas and its `Learn` library, `CLAUDE.md` the teacher's instructions, `PLAYBOOK.md` the teaching method, `examples/` worked lessons.
 
 The key lives only in `.env` (gitignored, mode 600). `python3 setup.py --check` shows what is set up.

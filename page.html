@@ -5,56 +5,257 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Teach</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,300;0,400;0,500;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
 <style>
-  html,body{margin:0;height:100%;background:#faf9f5;overflow:hidden}
-  #stage{position:absolute;left:0;top:0;width:1280px;height:800px;transform-origin:0 0;overflow:hidden;background:#faf9f5;font-family:Inter,sans-serif;color:#141413}
-  #layers{position:absolute;inset:0}
+  :root{--cream:#faf9f5;--ink:#141413;--clay:#d97757;--blue:#6a9bcc;--green:#788c5d;--mute:#8a877c;--glass:rgba(255,255,255,.74);
+        --shadow:0 24px 70px rgba(20,20,19,.10);--spring:cubic-bezier(.34,1.56,.64,1);--ease:cubic-bezier(.2,.8,.2,1)}
+  html,body{margin:0;height:100%;background:var(--cream);overflow:hidden}
+  #stage{position:absolute;left:0;top:0;width:1280px;height:800px;transform-origin:0 0;overflow:hidden;font-family:Inter,sans-serif;color:var(--ink);
+         background:radial-gradient(1000px 640px at 14% 8%,#f3e3d8 0,var(--cream) 62%)}
+  #layers{position:absolute;left:0;top:0;width:1280px;height:800px}
+  .framed #layers{top:112px;height:580px}
   .layer{position:absolute;inset:0}
-  #idle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
-        background:radial-gradient(900px 560px at 20% 15%,#f3e3d8 0,#faf9f5 62%)}
+  #ink{position:absolute;left:0;top:0;width:1280px;height:800px;pointer-events:none;z-index:20;overflow:visible}
+  .framed #ink{top:112px;height:580px}
+  #idle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
   #idle h1{font-family:Newsreader,serif;font-weight:300;font-size:92px;margin:0;letter-spacing:-.02em}
   #idle p{margin:0;font-size:18px;letter-spacing:.22em;text-transform:uppercase;opacity:.5}
-  #heard{position:absolute;left:50%;bottom:26px;transform:translate(-50%,12px);max-width:900px;padding:12px 24px;border-radius:40px;
-         background:rgba(255,255,255,.86);box-shadow:0 12px 40px rgba(20,20,19,.12);font-size:19px;opacity:0;transition:opacity .5s,transform .5s;z-index:50;pointer-events:none}
+
+  /* the frame: lesson title and steps on top, the one question at the bottom */
+  #top{position:absolute;left:64px;right:64px;top:30px;height:74px;display:none;z-index:30}
+  .framed #top{display:block}
+  #kicker{font-size:13px;letter-spacing:.24em;text-transform:uppercase;opacity:.5;font-weight:500}
+  #title{font-family:Newsreader,serif;font-size:42px;line-height:1.05;margin-top:6px;letter-spacing:-.01em}
+  #dots{position:absolute;right:0;top:12px;display:flex;gap:10px;align-items:center}
+  #dots i{width:10px;height:10px;border-radius:50%;background:rgba(20,20,19,.14);transition:all .5s var(--spring)}
+  #dots i.done{background:var(--green)} #dots i.now{background:var(--clay);transform:scale(1.5)}
+  #bar{position:absolute;left:64px;right:64px;bottom:26px;min-height:62px;display:none;z-index:30;background:var(--glass);border-radius:30px;
+       box-shadow:var(--shadow);padding:16px 30px;box-sizing:border-box;align-items:center;gap:22px;backdrop-filter:blur(14px)}
+  .framed #bar.on{display:flex}
+  #q{font-family:Newsreader,serif;font-size:27px;line-height:1.25;flex:1}
+  #hint{font-size:15px;opacity:.55;max-width:300px}
+  #answer{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+  #answer input{font:inherit;font-size:17px;border:0;background:#fff;border-radius:22px;padding:11px 18px;width:260px;box-shadow:inset 0 0 0 1px rgba(20,20,19,.1);outline:none}
+
+  #heard{position:absolute;left:50%;top:18px;transform:translate(-50%,-14px);max-width:760px;padding:10px 22px;border-radius:30px;background:rgba(255,255,255,.9);
+         box-shadow:0 12px 40px rgba(20,20,19,.12);font-size:17px;opacity:0;transition:opacity .5s,transform .5s;z-index:60;pointer-events:none}
   #heard.on{opacity:1;transform:translate(-50%,0)}
-  #mic{position:absolute;right:26px;bottom:26px;width:16px;height:16px;border-radius:50%;background:#c9c6bb;z-index:50;transition:background .3s,box-shadow .3s}
-  #mic.down{background:#d97757;box-shadow:0 0 0 8px rgba(217,119,87,.2)}
-  #mic.off{opacity:.25}
+  #mic{position:absolute;right:22px;top:22px;width:14px;height:14px;border-radius:50%;background:#c9c6bb;z-index:60;transition:background .3s,box-shadow .3s}
+  #mic.down{background:var(--clay);box-shadow:0 0 0 8px rgba(217,119,87,.2)} #mic.off{opacity:.25}
+
+  /* building blocks for lessons */
+  .card{background:var(--glass);border-radius:28px;box-shadow:var(--shadow);padding:24px 28px;box-sizing:border-box;border:1px solid rgba(255,255,255,.9)}
+  .serif{font-family:Newsreader,serif} .k{font-size:13px;letter-spacing:.22em;text-transform:uppercase;opacity:.5;font-weight:500}
+  .btn{font:inherit;font-size:16px;font-weight:500;border:0;border-radius:40px;padding:11px 22px;background:var(--clay);color:#fff;cursor:pointer;transition:transform .25s var(--spring),box-shadow .25s}
+  .btn:hover{transform:scale(1.05)} .btn:active{transform:scale(.96)}
+  .btn.blue{background:var(--blue)} .btn.green{background:var(--green)} .btn.ghost{background:rgba(20,20,19,.07);color:var(--ink)}
+  .pill{display:inline-block;border-radius:30px;padding:6px 16px;font-size:15px;background:rgba(20,20,19,.07)}
+  .ok{color:var(--green)} .no{color:var(--clay)} .clay{color:var(--clay)} .blue-t{color:var(--blue)} .green-t{color:var(--green)}
+  .hide{opacity:0;transform:translateY(14px)} .in{opacity:1;transform:none;transition:opacity .7s var(--ease),transform .8s var(--ease)}
+  .ring{position:absolute;border-radius:18px;border:3px solid var(--clay);pointer-events:none;z-index:25;animation:ring 1s ease-out 3}
+  @keyframes ring{0%{opacity:0;transform:scale(1.15)}30%{opacity:1}100%{opacity:0;transform:scale(1)}}
+  .katex{font-size:1.15em}
 </style>
 </head>
 <body>
 <div id="stage">
   <div id="idle"><h1>Ready to teach.</h1><p>Ask me anything</p></div>
   <div id="layers"></div>
+  <svg id="ink" viewBox="0 0 1280 800" preserveAspectRatio="none"></svg>
+  <div id="top"><div id="kicker"></div><div id="title"></div><div id="dots"></div></div>
+  <div id="bar"><div id="q"></div><div id="hint"></div><div id="answer"></div></div>
   <div id="heard"></div>
   <div id="mic" class="off"></div>
 </div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" defer></script>
 <script>
 (function () {
+  var NS = 'http://www.w3.org/2000/svg';
   var stage = document.getElementById('stage'), layers = document.getElementById('layers'), idle = document.getElementById('idle');
+  var ink = document.getElementById('ink'), $ = function (id) { return document.getElementById(id); };
   function fit() {
     var k = Math.min(innerWidth / 1280, innerHeight / 800);
     stage.style.transform = 'scale(' + k + ')';
     stage.style.left = ((innerWidth - 1280 * k) / 2) + 'px'; stage.style.top = ((innerHeight - 800 * k) / 2) + 'px';
   }
   addEventListener('resize', fit); fit();
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  var instant = false;                                   // true while a late-joining page replays what was already taught
 
-  // Every <script> in a lesson runs inside its own function, so two lessons can reuse the same variable names.
+  /* ---------------------------------------------------------------- the library lessons can use: window.Learn */
+  var Learn = window.Learn = {
+    sleep: sleep,
+    /** Bring elements in one after another (fade and rise). els: selector, element or list. */
+    reveal: function (els, o) {
+      o = o || {}; var list = typeof els === 'string' ? [].slice.call(document.querySelectorAll(els)) : (els.nodeType ? [els] : [].slice.call(els));
+      list.forEach(function (e) { e.classList.add('hide'); });
+      return list.reduce(function (p, e) {
+        return p.then(function () { e.getBoundingClientRect(); e.classList.add('in'); e.classList.remove('hide'); return sleep(instant ? 0 : (o.stagger || 140)); });
+      }, Promise.resolve());
+    },
+    /** Pen-trace an SVG path, line or shape outline. */
+    trace: function (el, ms) {
+      if (!el.getTotalLength) return Promise.resolve();
+      var L = el.getTotalLength(); ms = instant ? 0 : (ms || 900);
+      el.style.strokeDasharray = L; el.style.strokeDashoffset = L; el.getBoundingClientRect();
+      el.style.transition = 'stroke-dashoffset ' + ms + 'ms cubic-bezier(.4,.1,.2,1)'; el.style.strokeDashoffset = 0;
+      return sleep(ms);
+    },
+    /** Typewriter. */
+    type: function (el, text, cps) {
+      cps = cps || 38; el.textContent = '';
+      if (instant) { el.textContent = text; return Promise.resolve(); }
+      return new Promise(function (done) { var i = 0; (function step() { el.textContent = text.slice(0, ++i); if (i < text.length) setTimeout(step, 1000 / cps); else done(); })(); });
+    },
+    /** Count a number up or down inside an element. */
+    count: function (el, from, to, ms, dec) {
+      ms = instant ? 0 : (ms || 900); var t0 = performance.now(); dec = dec || 0;
+      return new Promise(function (done) { (function f(t) { var p = ms ? Math.min(1, (t - t0) / ms) : 1, e = 1 - Math.pow(1 - p, 3);
+        el.textContent = (from + (to - from) * e).toFixed(dec); if (p < 1) requestAnimationFrame(f); else done(); })(t0); });
+    },
+    /** Make an element draggable (SVG or HTML). onMove(x, y) gets the translation. Works with mouse and touch. */
+    drag: function (el, o) {
+      o = o || {}; var x = o.x || 0, y = o.y || 0, start = null; el.style.touchAction = 'none'; el.style.cursor = 'grab';
+      function apply() { if (el.ownerSVGElement) el.setAttribute('transform', 'translate(' + x + ',' + y + ')'); else el.style.transform = 'translate(' + x + 'px,' + y + 'px)'; if (o.onMove) o.onMove(x, y); }
+      function k() { return stage.getBoundingClientRect().width / 1280; }
+      el.addEventListener('pointerdown', function (e) { start = [e.clientX / k() - x, e.clientY / k() - y]; el.setPointerCapture(e.pointerId); el.style.cursor = 'grabbing'; });
+      el.addEventListener('pointermove', function (e) { if (!start) return; x = e.clientX / k() - start[0]; y = e.clientY / k() - start[1];
+        if (o.bounds) { x = Math.max(o.bounds[0], Math.min(o.bounds[2], x)); y = Math.max(o.bounds[1], Math.min(o.bounds[3], y)); } apply(); });
+      el.addEventListener('pointerup', function () { start = null; el.style.cursor = 'grab'; if (o.onDrop) o.onDrop(x, y); });
+      apply(); return { set: function (nx, ny) { x = nx; y = ny; apply(); } };
+    },
+    /** A labelled slider: returns the wrapper to append; on(value) fires as it moves. */
+    slider: function (label, min, max, val, on, step, color) {
+      var w = document.createElement('label'); w.style.cssText = 'display:flex;align-items:center;gap:14px;font-size:17px';
+      w.innerHTML = '<span>' + label + '</span><input type="range" min="' + min + '" max="' + max + '" step="' + (step || 1) + '" value="' + val + '" style="accent-color:' + (color || '#d97757') + ';width:220px"><b></b>';
+      var r = w.querySelector('input'), b = w.querySelector('b'); function f() { b.textContent = r.value; on(+r.value); } r.oninput = f; f(); return w;
+    },
+    /** Right / wrong feedback in an element, with a spring. */
+    feedback: function (el, ok, msg) {
+      el.textContent = msg; el.className = (el.className || '').replace(/\b(ok|no)\b/g, '') + ' ' + (ok ? 'ok' : 'no');
+      if (el.animate) el.animate([{ transform: 'scale(.9)', opacity: 0 }, { transform: 'scale(1.06)', opacity: 1 }, { transform: 'scale(1)' }], { duration: 450, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+    },
+    /** Typeset LaTeX in every .tex element under root (KaTeX). Write the formula as the element's text. */
+    tex: function (root) {
+      var todo = (root || document).querySelectorAll('.tex:not([data-done])'); if (!todo.length) return;
+      if (!window.katex) { setTimeout(function () { Learn.tex(root); }, 400); return; }
+      todo.forEach(function (e) { try { window.katex.render(e.textContent, e, { throwOnError: false, displayMode: e.classList.contains('block') }); e.setAttribute('data-done', 1); } catch (_) {} });
+    },
+    /** Send an answer from a canvas control back to the teacher (what canvas_ask waits for). */
+    answer: function (id, value) { fetch('/api/answer', { method: 'POST', body: JSON.stringify({ id: id, value: value }) }); }
+  };
+
+  /* ---------------------------------------------------------------- showing HTML: each <script> in its own function, [data-reveal] builds in order */
   function show(html, append) {
-    if (!append) layers.innerHTML = '';
+    if (!append) { layers.innerHTML = ''; ink.innerHTML = ''; inkQ = Promise.resolve(); }
     idle.style.display = 'none';
     var d = document.createElement('div'); d.className = 'layer'; d.innerHTML = html; layers.appendChild(d);
+    var items = [].slice.call(d.querySelectorAll('[data-reveal]')).sort(function (a, b) { return (+a.dataset.reveal) - (+b.dataset.reveal); });
+    items.forEach(function (e) { e.classList.add('hide'); });
     d.querySelectorAll('script').forEach(function (s) {
       var n = document.createElement('script');
       n.textContent = '(function(){try{' + s.textContent + '\n}catch(e){console.error("lesson script:",e);var b=document.createElement("pre");b.style.cssText="position:absolute;left:12px;top:12px;margin:0;padding:8px 12px;background:#fff;color:#b25a3c;font:12px monospace;z-index:99";b.textContent="lesson script error: "+e.message;document.currentScript.parentNode.appendChild(b)}})();';
       s.replaceWith(n);
     });
+    if (items.length) Learn.reveal(items, { stagger: 220 });
+    Learn.tex(d);
   }
-  var heard = document.getElementById('heard'), mic = document.getElementById('mic'), ht = 0;
+
+  /* ---------------------------------------------------------------- live drawing: shapes traced one after another by a pen */
+  function el(tag, a) { var e = document.createElementNS(NS, tag); for (var k in a) e.setAttribute(k, a[k]); ink.appendChild(e); return e; }
+  var inkQ = Promise.resolve();
+  function drawShape(s) {
+    var dur = (s.dur || 0.8) * 1000, col = s.stroke || '#141413', w = s.width || 3, e;
+    return sleep(instant ? 0 : (s.delay || 0) * 1000).then(function () {
+      var t = s.type;
+      if (t === 'text') {
+        e = el('text', { x: s.x, y: s.y, fill: s.color || s.fill || col, 'font-size': s.size || 24, 'text-anchor': s.anchor || 'start', 'font-family': s.serif ? 'Newsreader,serif' : 'Inter,sans-serif', 'font-weight': s.weight || 500 });
+        return Learn.type(e, s.text, s.cps || 45);
+      }
+      if (t === 'arrow') {
+        var dx = s.x2 - s.x1, dy = s.y2 - s.y1, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, hx = 14, hy = 8;
+        var d = 'M' + s.x1 + ',' + s.y1 + ' L' + s.x2 + ',' + s.y2 + ' M' + s.x2 + ',' + s.y2 + ' L' + (s.x2 - ux * hx + uy * hy) + ',' + (s.y2 - uy * hx - ux * hy) +
+                ' M' + s.x2 + ',' + s.y2 + ' L' + (s.x2 - ux * hx - uy * hy) + ',' + (s.y2 - uy * hx + ux * hy);
+        e = el('path', { d: d, fill: 'none', stroke: col, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+        return Learn.trace(e, dur).then(function () { if (s.label) return drawShape({ type: 'text', x: (s.x1 + s.x2) / 2, y: (s.y1 + s.y2) / 2 - 12, text: s.label, color: col, size: s.size || 20, anchor: 'middle' }); });
+      }
+      var attrs = { fill: 'none', stroke: col, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+      if (t === 'line') e = el('line', Object.assign(attrs, { x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2 }));
+      else if (t === 'circle') e = el('circle', Object.assign(attrs, { cx: s.x, cy: s.y, r: s.r }));
+      else if (t === 'ellipse') e = el('ellipse', Object.assign(attrs, { cx: s.x, cy: s.y, rx: s.rx, ry: s.ry }));
+      else if (t === 'rect') e = el('rect', Object.assign(attrs, { x: s.x, y: s.y, width: s.w, height: s.h, rx: s.r || 0 }));
+      else if (t === 'path') e = el('path', Object.assign(attrs, { d: s.d }));
+      else return Promise.resolve();
+      return Learn.trace(e, dur).then(function () {
+        if (s.fill) { e.style.transition = 'fill .6s'; e.setAttribute('fill', s.fill); }
+        if (s.label) return drawShape({ type: 'text', x: s.lx || s.x || s.x1 || 0, y: s.ly || (s.y || s.y1 || 0) - 12, text: s.label, color: col, size: s.size || 20, anchor: 'middle' });
+      });
+    });
+  }
+
+  /* ---------------------------------------------------------------- frame, questions, pointing */
+  function setFrame(o) {
+    stage.classList.add('framed'); idle.style.display = 'none';
+    if (o.kicker !== undefined) $('kicker').textContent = o.kicker;
+    if (o.title !== undefined) $('title').textContent = o.title;
+    if (o.steps !== undefined || o.step !== undefined) {
+      var n = o.steps || 0, at = o.step || 0, h = '';
+      for (var i = 1; i <= n; i++) h += '<i class="' + (i < at ? 'done' : i === at ? 'now' : '') + '"></i>';
+      $('dots').innerHTML = h;
+    }
+    var bar = $('bar');
+    if (o.question !== undefined) {
+      $('q').textContent = o.question; bar.className = o.question ? 'on' : '';
+      if (!instant && o.question && bar.animate) bar.animate([{ transform: 'translateY(20px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 600, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+    }
+    if (o.hint !== undefined) $('hint').textContent = o.hint;
+    $('answer').innerHTML = '';
+  }
+  function ask(o) {
+    stage.classList.add('framed'); idle.style.display = 'none'; $('bar').className = 'on'; $('q').textContent = o.prompt; $('hint').textContent = o.hint || 'Or just tell me out loud.';
+    var a = $('answer'); a.innerHTML = '';
+    function say(v) { var p = document.createElement('span'); p.className = 'pill'; p.textContent = 'Answered: ' + v; a.innerHTML = ''; a.appendChild(p); }
+    if (o.options && o.options.length) o.options.forEach(function (opt, i) {
+      var b = document.createElement('button'); b.className = 'btn ' + ['', 'blue', 'green', 'ghost'][i % 4]; b.textContent = opt;
+      b.onclick = function () { Learn.answer(o.id, opt); say(opt); }; a.appendChild(b);
+    });
+    else {
+      var inp = document.createElement('input'); inp.placeholder = o.placeholder || 'Type your answer'; var b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Send';
+      function go() { if (!inp.value.trim()) return; Learn.answer(o.id, inp.value.trim()); say(inp.value.trim()); }
+      b.onclick = go; inp.onkeydown = function (e) { if (e.key === 'Enter') go(); }; a.appendChild(inp); a.appendChild(b); setTimeout(function () { inp.focus(); }, 50);
+    }
+  }
+  function patch(o) {
+    document.querySelectorAll(o.selector).forEach(function (e) {
+      if (o.remove) { e.remove(); return; }
+      if (o.html !== undefined) e.innerHTML = o.html;
+      if (o.text !== undefined) e.textContent = o.text;
+      if (o.style) Object.keys(o.style).forEach(function (k) { e.style[k] = o.style[k]; });
+      if (o.add_class) o.add_class.split(/\s+/).forEach(function (c) { if (c) e.classList.add(c); });
+      if (o.remove_class) o.remove_class.split(/\s+/).forEach(function (c) { if (c) e.classList.remove(c); });
+      if (o.attrs) Object.keys(o.attrs).forEach(function (k) { e.setAttribute(k, o.attrs[k]); });
+    });
+    Learn.tex(layers);
+  }
+  function highlight(o) {
+    if (instant) return;
+    document.querySelectorAll(o.selector).forEach(function (e) {
+      var r = e.getBoundingClientRect(), s = stage.getBoundingClientRect(), k = s.width / 1280, ring = document.createElement('div'); ring.className = 'ring';
+      ring.style.cssText = 'left:' + ((r.left - s.left) / k - 8) + 'px;top:' + ((r.top - s.top) / k - 8) + 'px;width:' + (r.width / k + 16) + 'px;height:' + (r.height / k + 16) + 'px;' + (o.color ? 'border-color:' + o.color : '');
+      stage.appendChild(ring); setTimeout(function () { ring.remove(); }, 3200);
+    });
+  }
+
+  var heard = $('heard'), mic = $('mic'), ht = 0;
   var ops = {
     html: function (o) { show(o.html, !!o.append); },
-    clear: function () { layers.innerHTML = ''; idle.style.display = 'flex'; },
+    clear: function () { layers.innerHTML = ''; ink.innerHTML = ''; inkQ = Promise.resolve(); idle.style.display = 'flex'; stage.classList.remove('framed'); $('bar').className = ''; },
+    clear_ink: function () { ink.innerHTML = ''; inkQ = Promise.resolve(); },
+    draw: function (o) { idle.style.display = 'none'; (o.shapes || []).forEach(function (s) { inkQ = inkQ.then(function () { return drawShape(s); }); }); },
+    frame: setFrame, ask: ask, patch: patch, highlight: highlight,
+    replay_start: function () { instant = true; },
+    replay_end: function () { setTimeout(function () { instant = false; }, 400); },
     heard: function (o) { heard.textContent = o.text; heard.className = 'on'; clearTimeout(ht); ht = setTimeout(function () { heard.className = ''; }, 6000); },
     mic: function (o) { mic.className = o.event === 'down' ? 'down' : ''; }
   };

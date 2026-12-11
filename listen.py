@@ -123,6 +123,20 @@ def selftest():
     out(f"input device: {sd.query_devices(kind='input')['name']}")
 
 
+def watch_answers():
+    """Answers given on the canvas (buttons, the text box) become ANSWERED lines, the same way spoken ones become HEARD lines."""
+    seen = 0
+    while True:
+        time.sleep(0.6)
+        try:
+            r = json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/answers?after={seen}", timeout=2))
+        except Exception:
+            continue
+        for a in r.get("answers", []):
+            seen = max(seen, a["n"])
+            out(f"ANSWERED: {a['value']}")
+
+
 def main():
     if "--selftest" in sys.argv:
         return selftest()
@@ -202,6 +216,7 @@ def main():
                 handle(rec.stop())
             threading.Thread(target=finish, daemon=True).start()
 
+    threading.Thread(target=watch_answers, daemon=True).start()
     out(f"READY: hold {PTT.upper()} to talk, {TOGGLE.upper()} for hands-free, {STOP.upper()} stops speech (mic: {sd.query_devices(kind='input')['name']})")
     with keyboard.Listener(on_press=on_press, on_release=on_release) as listener:
         listener.join()

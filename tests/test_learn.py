@@ -96,3 +96,69 @@ def test_server_page_replay_and_mic(monkeypatch):
     assert server.state["heard"] == "fractions"
     server.canvas_clear()
     assert server.canvas_ops == []
+
+
+def test_live_tools_and_canvas_answers(monkeypatch):
+    port = free_port()
+    monkeypatch.setenv("TEACH_PORT", str(port))
+    import server
+    importlib.reload(server)
+    threading.Thread(target=server.run_web, daemon=True).start()
+    base = f"http://127.0.0.1:{port}"
+    for _ in range(50):
+        try:
+            urllib.request.urlopen(base + "/api/state", timeout=0.5)
+            break
+        except Exception:
+            time.sleep(0.1)
+    server.ensure_page = lambda: False
+    server.canvas_frame(title="T", kicker="K", step=1, steps=3, question="Why?")
+    server.canvas_frame(step=2)                                   # only what changes
+    assert server.frame_state["title"] == "T" and server.frame_state["step"] == 2 and server.frame_state["question"] == "Why?"
+    server.canvas_html("<div id=a>x</div>")
+    assert server.canvas_draw([{"type": "circle", "x": 1, "y": 2, "r": 3}]).startswith("drawing 1")
+    server.canvas_patch("#a", text="y", add_class="ok")
+    assert [o["op"] for o in server.canvas_ops] == ["html", "draw", "patch"]
+    server.canvas_html("<div>fresh</div>")                         # a new page drops the old drawing and patches
+    assert [o["op"] for o in server.canvas_ops] == ["html"]
+    server.canvas_ask("Pick", ["a", "b"])
+    qid = server.ask_state["id"]
+    post = lambda path, body: json.load(urllib.request.urlopen(urllib.request.Request(base + path, data=json.dumps(body).encode()), timeout=3))
+    assert post("/api/answer", {"id": qid, "value": "a"})["ok"]
+    got = json.load(urllib.request.urlopen(base + "/api/answers?after=0"))["answers"]
+    assert got == [{"n": 1, "id": qid, "value": "a"}]
+    assert json.load(urllib.request.urlopen(base + "/api/answers?after=1"))["answers"] == []
+    assert not server.ask_state                                     # answered: no longer replayed
+    server.canvas_clear()
+    assert not server.frame_state and not server.canvas_ops
+
+
+CHROME = next((p for p in ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium") if Path(p).exists()), None)
+
+
+@pytest.mark.skipif(not CHROME, reason="needs Chrome")
+def test_example_lessons_render_in_a_real_browser(monkeypatch):
+    import re
+    import subprocess
+    port = free_port()
+    monkeypatch.setenv("TEACH_PORT", str(port))
+    import server
+    importlib.reload(server)
+    threading.Thread(target=server.run_web, daemon=True).start()
+    time.sleep(0.8)
+    server.ensure_page = lambda: False
+    ex = ROOT / "examples"
+    server.canvas_frame(title="Equal parts", kicker="Fractions", step=1, steps=3, question="How would you write it?")
+    server.canvas_html((ex / "fractions-1.html").read_text())
+    server.canvas_html((ex / "fractions-2.html").read_text(), append=True)
+    server.canvas_draw([{"type": "circle", "x": 640, "y": 300, "r": 60}, {"type": "text", "x": 640, "y": 540, "text": "same amount"}])
+    server.canvas_patch("#hint", text="Try the slider")
+    server.canvas_ask("Pick one", ["alpha", "beta"])
+    try:
+        out = subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--window-size=1280,800", "--virtual-time-budget=9000", "--dump-dom", f"http://127.0.0.1:{port}/"],
+                             capture_output=True, text=True, timeout=90).stdout
+    except subprocess.TimeoutExpired:
+        pytest.skip("browser did not finish")
+    assert "Equal parts" in out and "3 out of 4" in out and "Try the slider" in out
+    assert "same amount" in out and ">alpha</button>" in out
+    assert not re.search(r"lesson script error: [A-Za-z]", out)

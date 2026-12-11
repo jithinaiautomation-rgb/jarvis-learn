@@ -1,0 +1,13 @@
+<div style="position:absolute;left:64px;right:64px;bottom:10px;height:96px" class="card" data-reveal="1">
+  <div style="display:flex;align-items:center;gap:26px;height:100%">
+    <div class="serif" style="font-size:44px"><span class="tex">\frac{2}{4}</span> <span class="clay">=</span> <span class="tex">\frac{4}{8}</span></div>
+    <div id="same" style="font-size:20px;opacity:.75">Do these show the same amount? Try it with the slider.</div>
+    <button id="yes" class="btn green" style="margin-left:auto">Yes, the same</button>
+    <button id="no" class="btn ghost">No</button>
+  </div>
+  <script>
+    var msg = document.getElementById('same');
+    document.getElementById('yes').onclick = function () { Learn.feedback(msg, true, 'Right. Same amount, cut into smaller pieces.'); };
+    document.getElementById('no').onclick = function () { Learn.feedback(msg, false, 'Look again: shade 2 of 4, then cut into 8 and shade 4.'); };
+  </script>
+</div>

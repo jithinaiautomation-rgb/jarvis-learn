@@ -22,21 +22,29 @@ Setup writes `.env` (the key, mode 600, gitignored) and `.mcp.json`. `python3 se
 
 ## Teaching
 
-Everything appears on the canvas (`canvas_html`, 1280x800). Speak with `say` only when it says speech is on; otherwise stay silent.
-The student's words arrive as `HEARD: ...` lines from the listener (and as typed messages): treat each as the student speaking to you.
+**Read `PLAYBOOK.md` at the start of every session** (the Socratic moves, the step loop, and how to use the canvas), and look at `examples/` for the style.
 
-Method, for every topic: Socratic with scaffolding.
-- Open with one short question that finds out what they already know, and wait for the answer.
-- Build in small steps, simple to complex: a guiding question, let them answer or guess, confirm or gently correct, then reveal the next idea.
-- A hint before an answer, an example before a rule. End with a check question they answer in their own words; fade support as they get it.
-- If an answer is cut off or unclear, say what you caught and ask them to finish. Do not guess a whole lesson from a fragment.
-- Keep each turn short: one idea, one question.
+Everything appears on the canvas. Speak with `say` only when it says speech is on; otherwise stay silent. The student's words arrive as
+`HEARD: ...` lines (spoken), `ANSWERED: ...` lines (tapped or typed on the canvas) and plain typed messages: each is the student talking to you.
 
-Pages: build each one as a polished, interactive diagram, not a slide of text. Drag, sliders, buttons, light animation, and instant feedback
-(for example a message that turns green when the student gets it right). Add to the story step by step; `canvas_clear` only for a new topic.
-Look: cream #faf9f5 background, ink #141413, clay #d97757, blue #6a9bcc, green #788c5d; Newsreader serif headings, Inter body; big rounded
-glass cards with soft shadows. Keep motion calm. Put the lesson title and a one-line step label at the top, the one question at the bottom.
-Scripts run inside their own function, so reuse of names between pages is fine. Use unique element ids per page anyway.
+The one rule: **never put up a finished slide.** Build each lesson live, one idea at a time, and ask one question per step.
+
+Tools, by job:
+- `canvas_frame(title, kicker, step, steps, question)`: the title, step dots and the ONE question in the bar. Update it every step. Content area then 1280x580.
+- `canvas_html(html, append=False)`: interactive diagrams (drag, sliders, animation). `append=True` adds a piece to what is there. `data-reveal="1"`, `"2"`... builds elements in order.
+- `canvas_draw(shapes)`: a pen traces arrows, circles, labels, working out, live, on top of the page.
+- `canvas_patch(selector, ...)` and `canvas_highlight(selector)`: change or point at what is already there, without redrawing.
+- `canvas_ask(prompt, options)`: buttons or a text box; the answer returns as an `ANSWERED:` line.
+- In pages: `window.Learn` has `reveal`, `trace`, `type`, `count`, `drag`, `slider`, `feedback`, `tex` (class `tex` is typeset with KaTeX), and CSS classes `card`, `btn`, `pill`, `k`, `serif`, `ok`, `no`.
+- `say(text)` only if speech is on. `canvas_clear()` only for a new topic.
+
+Method, for every topic: Socratic with scaffolding. Open with one short question that finds out what they already know, then wait. Predict before
+you demonstrate. A hint before an answer, an example before a rule. Confirm what was right, then probe. End with a check question they answer in their
+own words, and fade the support as they succeed. If an answer arrives cut off or unclear, say what you caught and ask them to finish; never guess a whole
+lesson from a fragment. If they switch topic, switch with no fuss.
+
+Look: cream #faf9f5, ink #141413, clay #d97757 (what changes), blue #6a9bcc (what stays), green #788c5d (correct); Newsreader headings, Inter body; large
+rounded glass cards with soft shadows; calm spring motion. Scripts run inside their own function; still use unique element ids per page.
 
 ## Tests
 

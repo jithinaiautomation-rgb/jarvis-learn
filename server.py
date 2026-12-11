@@ -27,6 +27,10 @@ mcp = FastMCP("teach")
 
 clients: set = set()
 canvas_ops: list[dict] = []          # replayed to a page that connects late
+frame_state: dict = {}               # title, kicker, steps, question (the frame around the canvas)
+ask_state: dict = {}                 # the question currently open on the canvas (replayed to a late page)
+answers: list[dict] = []             # what the student answered on the canvas (listen.py prints them as ANSWERED lines)
+_ask_n = {"n": 0}
 loop: asyncio.AbstractEventLoop | None = None
 state = {"speaking": False, "heard": ""}
 
@@ -53,8 +57,14 @@ async def ws_handler(request):
     ws = web.WebSocketResponse(heartbeat=20)
     await ws.prepare(request)
     clients.add(ws)
+    await ws.send_str(json.dumps({"op": "replay_start"}))     # a late page gets everything at once, without the animation
+    if frame_state:
+        await ws.send_str(json.dumps(dict(frame_state, op="frame")))
     for op in canvas_ops:
         await ws.send_str(json.dumps(op))
+    if ask_state:
+        await ws.send_str(json.dumps(ask_state))
+    await ws.send_str(json.dumps({"op": "replay_end"}))
     async for msg in ws:
         if msg.type == WSMsgType.ERROR:
             break
@@ -81,6 +91,33 @@ async def api_mic(request):
     return web.json_response({"ok": True})
 
 
+async def api_answer(request):
+    """The page: the student tapped an option or sent text in the question bar."""
+    if not _local(request):
+        return web.Response(status=403)
+    try:
+        o = json.loads(await request.text())
+    except ValueError:
+        return web.Response(status=400)
+    row = {"n": len(answers) + 1, "id": str(o.get("id", ""))[:40], "value": str(o.get("value", ""))[:500]}
+    answers.append(row)
+    if ask_state.get("id") == row["id"]:
+        ask_state.clear()
+    send({"op": "heard", "text": "You answered: " + row["value"][:120]})
+    return web.json_response({"ok": True})
+
+
+async def api_answers(request):
+    """listen.py polls this and prints each new answer as an ANSWERED line for Claude's Monitor."""
+    if not _local(request):
+        return web.Response(status=403)
+    try:
+        after = int(request.query.get("after", "0"))
+    except ValueError:
+        after = 0
+    return web.json_response({"answers": [a for a in answers if a["n"] > after]})
+
+
 async def api_state(request):
     if not _local(request):
         return web.Response(status=403)
@@ -100,7 +137,8 @@ def run_web():
     asyncio.set_event_loop(loop)
     app = web.Application()
     app.add_routes([web.get("/", index), web.get("/ws", ws_handler), web.post("/api/mic", api_mic),
-                    web.get("/api/state", api_state), web.post("/api/stop", api_stop)])
+                    web.get("/api/state", api_state), web.post("/api/stop", api_stop),
+                    web.post("/api/answer", api_answer), web.get("/api/answers", api_answers)])
     runner = web.AppRunner(app, access_log=None)
     loop.run_until_complete(runner.setup())
     try:
@@ -161,10 +199,94 @@ def canvas_html(html: str, append: bool = False) -> str:
 
 @mcp.tool()
 def canvas_clear() -> str:
-    """Wipe the canvas back to the idle screen."""
+    """Wipe the canvas, the frame and any question back to the idle screen (start of a new topic)."""
     canvas_ops.clear()
+    frame_state.clear()
+    ask_state.clear()
     send({"op": "clear"})
     return "cleared"
+
+
+@mcp.tool()
+def canvas_frame(title: str | None = None, kicker: str | None = None, step: int | None = None, steps: int | None = None,
+                 question: str | None = None, hint: str | None = None) -> str:
+    """Set the frame around the lesson: a kicker (topic, small caps) and title at the top, step dots (step of steps), and the ONE
+    question you are asking, in a bar at the bottom. Call it at every step: move the step on and put your current question in the bar.
+    With a frame, the content area is 1280x580 (the title takes the top 112px, the question bar the bottom 108px).
+    Pass only what changes; question="" hides the bar."""
+    ensure_page()
+    for k, v in dict(title=title, kicker=kicker, step=step, steps=steps, question=question, hint=hint).items():
+        if v is not None:
+            frame_state[k] = v
+    if question is not None:
+        ask_state.clear()                              # a new question replaces an open ask
+    send(dict(frame_state, op="frame"))
+    return "frame set"
+
+
+@mcp.tool()
+def canvas_draw(shapes: list[dict], clear_first: bool = False) -> str:
+    """Draw LIVE on top of the canvas: a pen traces each shape one after another while you teach, and text types itself. Use it for
+    arrows, circles around things, braces, labels, working out a calculation. Coordinates are in the content area (1280 wide, 580 high
+    with a frame, 800 without). Shapes: {type:'line',x1,y1,x2,y2} {type:'arrow',x1,y1,x2,y2,label} {type:'circle',x,y,r} {type:'ellipse',x,y,rx,ry}
+    {type:'rect',x,y,w,h,r} {type:'path',d} {type:'text',x,y,text,size,anchor:'start|middle|end',serif:true}. Common: stroke (colour),
+    fill, width, dur (seconds), delay, label. Calls queue in order, so you can sketch step by step and the student watches it happen.
+    Drawing sits above html and does not move with it."""
+    ensure_page()
+    if clear_first:
+        canvas_ops[:] = [o for o in canvas_ops if o["op"] != "draw"]
+        send({"op": "clear_ink"})
+    op = {"op": "draw", "shapes": shapes}
+    canvas_ops.append(op)
+    send(op)
+    return f"drawing {len(shapes)} shapes"
+
+
+@mcp.tool()
+def canvas_patch(selector: str, html: str = "", text: str = "", add_class: str = "", remove_class: str = "", style: dict | None = None,
+                 attrs: dict | None = None, remove: bool = False) -> str:
+    """Change something already on the canvas without redrawing the page: find elements by CSS selector (give your elements ids) and set
+    their html or text, add/remove classes, set style or attributes, or remove them. This is how a lesson changes LIVE: reveal the next line,
+    turn a box green when the student is right, swap a number, fade out a hint."""
+    op = {"op": "patch", "selector": selector}
+    if html:
+        op["html"] = html
+    if text:
+        op["text"] = text
+    if add_class:
+        op["add_class"] = add_class
+    if remove_class:
+        op["remove_class"] = remove_class
+    if style:
+        op["style"] = style
+    if attrs:
+        op["attrs"] = attrs
+    if remove:
+        op["remove"] = True
+    canvas_ops.append(op)
+    send(op)
+    return "patched"
+
+
+@mcp.tool()
+def canvas_highlight(selector: str, color: str = "") -> str:
+    """Point at something: a pulsing ring around the elements matching the selector, three times. Use it when you say "look here"."""
+    send({"op": "highlight", "selector": selector, "color": color})
+    return "pointing"
+
+
+@mcp.tool()
+def canvas_ask(prompt: str, options: list[str] | None = None, hint: str = "") -> str:
+    """Ask the student a question in the bar at the bottom. With options, they appear as buttons; without, a text box. The answer does NOT
+    come back from this call: it arrives later as an `ANSWERED: <text>` line from the listener, like a spoken `HEARD:` line. The student may
+    answer out loud instead. Ask one question at a time, then stop and wait."""
+    ensure_page()
+    _ask_n["n"] += 1
+    frame_state["question"] = prompt
+    ask_state.clear()
+    ask_state.update({"op": "ask", "id": f"q{_ask_n['n']}", "prompt": prompt, "options": options or [], "hint": hint})
+    send(dict(ask_state))
+    return "asked; wait for the answer (ANSWERED or HEARD)"
 
 
 @mcp.tool()
