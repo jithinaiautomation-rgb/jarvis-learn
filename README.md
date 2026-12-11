@@ -14,13 +14,15 @@ Without Claude: `python3 setup.py` (it asks for the key), then start Claude Code
 
 ## Using it
 
+The canvas opens on a **Click to begin** screen. Click it once: that takes it full screen and the lesson starts. It is laptop only, one window.
+
 Hold **right Option** (macOS) or **F9** (elsewhere) while you speak. **F10** toggles hands-free, **F8** cuts speech off. Change keys with
 `TEACH_PTT`, `TEACH_TOGGLE`, `TEACH_STOP` in `.env`. By default the teacher is silent and writes on the canvas; run `python3 setup.py --speak`
 to let it talk too.
 
 ## How it teaches
 
-Socratic and scaffolded: it opens with a question, makes you predict before it demonstrates, gives hints before answers, and ends with a check.
+Socratic, scaffolded and Feynman-style (it explains plainly, has you teach it back, finds the gaps in your explanation, then rebuilds them with analogies): it opens with a question, makes you predict before it demonstrates, gives hints before answers, and ends with a check.
 Everything is built live on the canvas: a title and step dots, one question at a time, draggable diagrams, a pen that draws arrows and labels as it
 explains, maths typeset with KaTeX, and buttons to answer. `PLAYBOOK.md` is the teacher's training; `examples/` are worked lessons.
 

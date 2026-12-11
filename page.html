@@ -44,6 +44,15 @@
   #mic{position:absolute;right:22px;top:22px;width:14px;height:14px;border-radius:50%;background:#c9c6bb;z-index:60;transition:background .3s,box-shadow .3s}
   #mic.down{background:var(--clay);box-shadow:0 0 0 8px rgba(217,119,87,.2)} #mic.off{opacity:.25}
 
+  /* the start gate: one click, then it goes full screen and the lesson begins */
+  #start{position:absolute;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;cursor:pointer;
+         background:radial-gradient(900px 600px at 50% 40%,#f3e3d8 0,var(--cream) 70%);transition:opacity .7s var(--ease)}
+  #start.gone{opacity:0;pointer-events:none}
+  #start h1{font-family:Newsreader,serif;font-weight:300;font-size:96px;margin:0;letter-spacing:-.02em}
+  #start p{margin:0;font-size:18px;letter-spacing:.22em;text-transform:uppercase;opacity:.5}
+  #start .orb{width:84px;height:84px;border-radius:50%;background:var(--clay);box-shadow:0 0 0 14px rgba(217,119,87,.16);animation:orb 3.4s ease-in-out infinite}
+  @keyframes orb{50%{transform:scale(1.08);box-shadow:0 0 0 24px rgba(217,119,87,.07)}}
+
   /* building blocks for lessons */
   .card{background:var(--glass);border-radius:28px;box-shadow:var(--shadow);padding:24px 28px;box-sizing:border-box;border:1px solid rgba(255,255,255,.9)}
   .serif{font-family:Newsreader,serif} .k{font-size:13px;letter-spacing:.22em;text-transform:uppercase;opacity:.5;font-weight:500}
@@ -67,6 +76,7 @@
   <div id="bar"><div id="q"></div><div id="hint"></div><div id="answer"></div></div>
   <div id="heard"></div>
   <div id="mic" class="off"></div>
+  <div id="start"><div class="orb"></div><h1>Click to begin</h1><p>Opens full screen</p></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" defer></script>
 <script>
@@ -247,6 +257,18 @@
     });
   }
 
+  /* The start gate. Browsers only allow full screen after a click, so nothing starts until you click once. Whatever the
+     teacher sends meanwhile waits in a queue and plays, animations and all, the moment you click. ?autostart=1 skips the gate (tests). */
+  var started = false, queue = [], startEl = $('start');
+  function begin() {
+    if (started) return; started = true; startEl.classList.add('gone'); setTimeout(function () { startEl.style.display = 'none'; }, 800);
+    var de = document.documentElement; try { (de.requestFullscreen || de.webkitRequestFullscreen).call(de); } catch (_) {}
+    queue.splice(0).forEach(handle);
+  }
+  startEl.addEventListener('click', begin);
+  addEventListener('keydown', function (e) { if (!started && (e.key === 'Enter' || e.key === ' ')) begin(); });
+  if (/[?&]autostart=1/.test(location.search)) { started = true; startEl.style.display = 'none'; }
+
   var heard = $('heard'), mic = $('mic'), ht = 0;
   var ops = {
     html: function (o) { show(o.html, !!o.append); },
@@ -259,10 +281,11 @@
     heard: function (o) { heard.textContent = o.text; heard.className = 'on'; clearTimeout(ht); ht = setTimeout(function () { heard.className = ''; }, 6000); },
     mic: function (o) { mic.className = o.event === 'down' ? 'down' : ''; }
   };
+  function handle(o) { if (ops[o.op]) ops[o.op](o); }
   function connect() {
     var ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
     ws.onopen = function () { mic.className = ''; };
-    ws.onmessage = function (e) { var o; try { o = JSON.parse(e.data); } catch (_) { return; } if (ops[o.op]) ops[o.op](o); };
+    ws.onmessage = function (e) { var o; try { o = JSON.parse(e.data); } catch (_) { return; } if (!started && o.op !== 'mic') queue.push(o); else handle(o); };
     ws.onclose = function () { mic.className = 'off'; setTimeout(connect, 1500); };
   }
   connect();

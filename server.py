@@ -4,7 +4,7 @@ One process, two faces:
   * an MCP server over stdio (Claude Code starts it from .mcp.json) with a handful of tools to draw on the canvas
   * a small web page on http://127.0.0.1:8780 that shows what Claude draws, and tells Claude (through listen.py) what you said
 
-Nothing else lives here: no projector, no phone, no email. Claude teaches by building interactive pages with canvas_html.
+Nothing else lives here: it runs on your laptop, full screen, and nothing else is connected. Claude teaches by building interactive pages with canvas_html.
 """
 import asyncio
 import json

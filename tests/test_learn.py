@@ -155,10 +155,27 @@ def test_example_lessons_render_in_a_real_browser(monkeypatch):
     server.canvas_patch("#hint", text="Try the slider")
     server.canvas_ask("Pick one", ["alpha", "beta"])
     try:
-        out = subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--window-size=1280,800", "--virtual-time-budget=9000", "--dump-dom", f"http://127.0.0.1:{port}/"],
+        out = subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--window-size=1280,800", "--virtual-time-budget=9000", "--dump-dom", f"http://127.0.0.1:{port}/?autostart=1"],
                              capture_output=True, text=True, timeout=90).stdout
     except subprocess.TimeoutExpired:
         pytest.skip("browser did not finish")
     assert "Equal parts" in out and "3 out of 4" in out and "Try the slider" in out
     assert "same amount" in out and ">alpha</button>" in out
     assert not re.search(r"lesson script error: [A-Za-z]", out)
+
+
+@pytest.mark.skipif(not CHROME, reason="needs Chrome")
+def test_nothing_starts_until_you_click(monkeypatch):
+    import subprocess
+    port = free_port()
+    monkeypatch.setenv("TEACH_PORT", str(port))
+    import server
+    importlib.reload(server)
+    threading.Thread(target=server.run_web, daemon=True).start()
+    time.sleep(0.8)
+    server.ensure_page = lambda: False
+    server.canvas_html("<div id=lesson>3 out of 4</div>")
+    out = subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--virtual-time-budget=5000", "--dump-dom", f"http://127.0.0.1:{port}/"],
+                         capture_output=True, text=True, timeout=90).stdout
+    assert "Click to begin" in out
+    assert 'id="lesson"' not in out                      # queued behind the gate, not shown yet
