@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Teach</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,300;0,400;0,500;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;background:#faf9f5;overflow:hidden}
+  #stage{position:absolute;left:0;top:0;width:1280px;height:800px;transform-origin:0 0;overflow:hidden;background:#faf9f5;font-family:Inter,sans-serif;color:#141413}
+  #layers{position:absolute;inset:0}
+  .layer{position:absolute;inset:0}
+  #idle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+        background:radial-gradient(900px 560px at 20% 15%,#f3e3d8 0,#faf9f5 62%)}
+  #idle h1{font-family:Newsreader,serif;font-weight:300;font-size:92px;margin:0;letter-spacing:-.02em}
+  #idle p{margin:0;font-size:18px;letter-spacing:.22em;text-transform:uppercase;opacity:.5}
+  #heard{position:absolute;left:50%;bottom:26px;transform:translate(-50%,12px);max-width:900px;padding:12px 24px;border-radius:40px;
+         background:rgba(255,255,255,.86);box-shadow:0 12px 40px rgba(20,20,19,.12);font-size:19px;opacity:0;transition:opacity .5s,transform .5s;z-index:50;pointer-events:none}
+  #heard.on{opacity:1;transform:translate(-50%,0)}
+  #mic{position:absolute;right:26px;bottom:26px;width:16px;height:16px;border-radius:50%;background:#c9c6bb;z-index:50;transition:background .3s,box-shadow .3s}
+  #mic.down{background:#d97757;box-shadow:0 0 0 8px rgba(217,119,87,.2)}
+  #mic.off{opacity:.25}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="idle"><h1>Ready to teach.</h1><p>Ask me anything</p></div>
+  <div id="layers"></div>
+  <div id="heard"></div>
+  <div id="mic" class="off"></div>
+</div>
+<script>
+(function () {
+  var stage = document.getElementById('stage'), layers = document.getElementById('layers'), idle = document.getElementById('idle');
+  function fit() {
+    var k = Math.min(innerWidth / 1280, innerHeight / 800);
+    stage.style.transform = 'scale(' + k + ')';
+    stage.style.left = ((innerWidth - 1280 * k) / 2) + 'px'; stage.style.top = ((innerHeight - 800 * k) / 2) + 'px';
+  }
+  addEventListener('resize', fit); fit();
+
+  // Every <script> in a lesson runs inside its own function, so two lessons can reuse the same variable names.
+  function show(html, append) {
+    if (!append) layers.innerHTML = '';
+    idle.style.display = 'none';
+    var d = document.createElement('div'); d.className = 'layer'; d.innerHTML = html; layers.appendChild(d);
+    d.querySelectorAll('script').forEach(function (s) {
+      var n = document.createElement('script');
+      n.textContent = '(function(){try{' + s.textContent + '\n}catch(e){console.error("lesson script:",e);var b=document.createElement("pre");b.style.cssText="position:absolute;left:12px;top:12px;margin:0;padding:8px 12px;background:#fff;color:#b25a3c;font:12px monospace;z-index:99";b.textContent="lesson script error: "+e.message;document.currentScript.parentNode.appendChild(b)}})();';
+      s.replaceWith(n);
+    });
+  }
+  var heard = document.getElementById('heard'), mic = document.getElementById('mic'), ht = 0;
+  var ops = {
+    html: function (o) { show(o.html, !!o.append); },
+    clear: function () { layers.innerHTML = ''; idle.style.display = 'flex'; },
+    heard: function (o) { heard.textContent = o.text; heard.className = 'on'; clearTimeout(ht); ht = setTimeout(function () { heard.className = ''; }, 6000); },
+    mic: function (o) { mic.className = o.event === 'down' ? 'down' : ''; }
+  };
+  function connect() {
+    var ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    ws.onopen = function () { mic.className = ''; };
+    ws.onmessage = function (e) { var o; try { o = JSON.parse(e.data); } catch (_) { return; } if (ops[o.op]) ops[o.op](o); };
+    ws.onclose = function () { mic.className = 'off'; setTimeout(connect, 1500); };
+  }
+  connect();
+})();
+</script>
+</body>
+</html>
