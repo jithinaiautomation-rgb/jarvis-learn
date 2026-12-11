@@ -51,6 +51,7 @@ def _save(m: dict):
     os.replace(tmp, _file())                           # a crash mid-write never leaves a half file
     try:
         (HOME / "PERSON.md").write_text(person_md(m), encoding="utf-8")      # the readable copy of everything known, kept in step
+        (HOME / "HK.md").write_text(hk_md(m), encoding="utf-8")              # and of everything taught
     except OSError:
         pass
 
@@ -197,3 +198,56 @@ def person_path() -> Path:
     if not (HOME / "PERSON.md").exists():
         _save(load())
     return HOME / "PERSON.md"
+
+
+def taught(topic: str, ideas: list[str] | None = None, terms: dict | None = None, analogy: str = "", summary: str = "") -> dict:
+    """Write down what was just taught: the ideas in plain words, any technical terms (name -> plain meaning), the analogy used, a one-line summary.
+    Goes into HK.md under the topic, dated."""
+    key = " ".join(str(topic).split())[:80]
+    entry = {"at": date.today().isoformat(),
+             "ideas": [" ".join(str(i).split())[:240] for i in (ideas or [])][:12],
+             "terms": {str(k)[:60]: str(v)[:200] for k, v in (terms or {}).items()},
+             "analogy": " ".join(str(analogy).split())[:240], "summary": " ".join(str(summary).split())[:300]}
+    with _lock:
+        m = load()
+        t = m["topics"].setdefault(key, {"seen": 0, "history": []})
+        t.setdefault("taught", []).append(entry)
+        t["taught"] = t["taught"][-40:]
+        _save(m)
+        log("taught", f"{key}: " + "; ".join(entry["ideas"])[:200])
+        return entry
+
+
+def hk_md(m: dict | None = None) -> str:
+    """HK.md: everything the teacher has taught, by topic, with the ideas in plain words, the terms and the analogies. Rebuilt on every change."""
+    m = m or load()
+    name = m["profile"].get("name", "the student")
+    out = [f"# What I have taught {name}", "", "Everything covered so far, topic by topic. Rebuilt automatically; private to this laptop.", ""]
+    topics = {k: t for k, t in m["topics"].items() if t.get("taught")}
+    if not topics:
+        out.append("Nothing taught yet.")
+    glossary: dict[str, str] = {}
+    for k, t in sorted(topics.items(), key=lambda kv: kv[1]["taught"][0]["at"]):
+        lvl = f" (level {t['level']}/5)" if "level" in t else ""
+        out += [f"## {k}{lvl}", ""]
+        for e in t["taught"]:
+            out.append(f"### {e['at']}" + (f": {e['summary']}" if e["summary"] else ""))
+            out += [f"- {i}" for i in e["ideas"]]
+            if e["analogy"]:
+                out.append(f"- _Analogy:_ {e['analogy']}")
+            for term, meaning in e["terms"].items():
+                out.append(f"- **{term}**: {meaning}")
+                glossary[term] = meaning
+            out.append("")
+        if t.get("gaps"):
+            out += [f"_Still shaky on: {', '.join(t['gaps'])}_", ""]
+    if glossary:
+        out += ["## Glossary", ""] + [f"- **{k}**: {v}" for k, v in sorted(glossary.items(), key=lambda kv: kv[0].lower())] + [""]
+    out.append(f"_Updated {datetime.now().isoformat(timespec='minutes')}._")
+    return "\n".join(out) + "\n"
+
+
+def hk_path() -> Path:
+    if not (HOME / "HK.md").exists():
+        _save(load())
+    return HOME / "HK.md"

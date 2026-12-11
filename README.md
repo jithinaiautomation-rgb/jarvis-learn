@@ -32,6 +32,9 @@ Permanent memory on your laptop, in `~/.jarvis-learn/` (change it with `TEACH_HO
 learn, every topic with a 0 to 5 level, where you were shaky, and when each is due for review. **`PERSON.md`** is the readable version of all of it, rebuilt on
 every change. It is never committed or sent anywhere. Ask it to forget anything.
 
+**`HK.md`** sits next to it: everything the teacher has taught you, by topic and date, with the ideas in plain words, the terms and their plain meanings, the analogies
+it used and a glossary. It's your study notes, written as you learn.
+
 ## Files
 
 `server.py` MCP tools and canvas page, `listen.py` push-to-talk, `speech.py` Deepgram helpers, `memory.py` the permanent memory and PERSON.md, `setup.py` one-shot setup,

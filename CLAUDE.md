@@ -31,6 +31,8 @@ The student's memory lives on this laptop in `~/.jarvis-learn/` (set `TEACH_HOME
 - **Remember everything you learn about them, as soon as you learn it**, with `memory_remember(fact, kind)`: hobbies, how they like to learn, strengths,
   struggles, misconceptions, goals, exams, mood about a subject. Short, one fact each. If you noticed it, save it.
 - **End of every topic: `progress_record(topic, level, gaps, note)`** from how their teach-back went (0 lost, 5 taught it back plainly). It schedules review.
+- **Write down what you teach: `taught(topic, ideas, terms, analogy, summary)`** at the end of every step, so **`HK.md`** (`hk_file` gives its path) holds a dated,
+  topic-by-topic record of everything covered: the ideas in plain words, the terms with their plain meanings, the analogies. It is the student's own study notes.
 - If they ask you to forget something, `memory_forget`. Never store keys, passwords or anything secret.
 
 ## Teaching

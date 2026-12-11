@@ -323,6 +323,21 @@ def memory_remember(fact: str, kind: str = "other") -> str:
 
 
 @mcp.tool()
+def taught(topic: str, ideas: list[str], terms: dict[str, str] | None = None, analogy: str = "", summary: str = "") -> str:
+    """Write down what you just taught, so it goes into HK.md: the ideas in plain words (one short line each), any technical terms with their plain
+    meaning ({"entropy": "how many ways things can be arranged"}), the analogy you used, and a one-line summary. Call it at the end of every step or
+    idea, not just at the end of a topic. HK.md is the student's record of everything they have been taught."""
+    e = memory.taught(topic, ideas, terms, analogy, summary)
+    return f"written to HK.md ({len(e['ideas'])} ideas)"
+
+
+@mcp.tool()
+def hk_file() -> str:
+    """Where HK.md is: the readable record of everything taught, by topic, with terms and analogies. Rebuilt on every change."""
+    return str(memory.hk_path())
+
+
+@mcp.tool()
 def person_file() -> str:
     """Where PERSON.md is: the readable file of everything known about the student (profile, facts, topics and levels). It is rebuilt on
     every change. Read it with the Read tool if you want the full picture."""

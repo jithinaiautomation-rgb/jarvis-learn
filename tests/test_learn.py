@@ -247,3 +247,28 @@ def test_memory_tools_through_the_server(mem, monkeypatch):
     out = server.memory_recall()
     assert "Vaishnav" in out and "maths test" in out and "Fractions (level 3/5" in out
     assert Path(server.person_file()).read_text().startswith("# Vaishnav")
+
+
+def test_hk_md_records_everything_taught(mem):
+    mem.set_profile(name="Vaishnav")
+    mem.taught("Fractions", ["The bottom number counts equal slices", "The top number counts the slices you took"],
+               terms={"denominator": "how many equal slices the whole is cut into"}, analogy="a pizza", summary="What a fraction means")
+    mem.taught("Fractions", ["2/4 and 4/8 are the same amount"], terms={"equivalent": "different names for the same amount"})
+    mem.record("Fractions", 4, gaps=["adding fractions"])
+    mem.taught("Entropy", ["Heat spreads out because there are more ways to be spread out"], analogy="a crowd filling a room")
+    text = mem.hk_path().read_text()
+    assert mem.hk_path().name == "HK.md" and mem.hk_path().parent == mem.HOME
+    for needle in ("# What I have taught Vaishnav", "## Fractions (level 4/5)", ": What a fraction means", "The bottom number counts equal slices",
+                   "_Analogy:_ a pizza", "**denominator**: how many equal slices", "2/4 and 4/8 are the same amount", "adding fractions",
+                   "## Entropy", "a crowd filling a room", "## Glossary", "**equivalent**"):
+        assert needle in text, needle
+    assert text.index("## Fractions") < text.index("## Entropy")             # in the order it was taught
+    assert "Fractions" in (mem.HOME / "PERSON.md").read_text()               # PERSON.md still has the levels
+
+
+def test_taught_tool_through_the_server(mem, monkeypatch):
+    monkeypatch.setenv("TEACH_PORT", str(free_port()))
+    import server
+    importlib.reload(server)
+    assert "written to HK.md (2 ideas)" == server.taught("Triangles", ["Same sides, same angles", "Moving does not change them"], {"congruent": "exactly the same shape and size"})
+    assert "congruent" in Path(server.hk_file()).read_text()
