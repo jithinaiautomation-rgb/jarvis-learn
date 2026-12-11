@@ -20,6 +20,7 @@ from mcp.server.fastmcp import FastMCP
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import memory  # noqa: E402
 import speech  # noqa: E402
 
 PORT = int(os.environ.get("TEACH_PORT", "8780"))
@@ -293,6 +294,60 @@ def canvas_ask(prompt: str, options: list[str] | None = None, hint: str = "") ->
 def canvas_open() -> str:
     """Open the canvas window (it also opens by itself the first time you call canvas_html)."""
     return "opened" if ensure_page() else "already open"
+
+
+@mcp.tool()
+def memory_recall() -> str:
+    """Read the student's permanent memory: profile (name, grade, interests...), things to remember, topics learned with levels and
+    shaky spots, and what is due for review. Call this FIRST in every session and use it: greet them by name, pitch the level to their grade,
+    take analogies from their interests, and offer a review of anything due."""
+    return memory.summary()
+
+
+@mcp.tool()
+def memory_set_profile(name: str = "", grade: str = "", age: int = 0, language: str = "", interests: list[str] | None = None,
+                       goals: str = "", style: str = "") -> str:
+    """Save who the student is. Only what you pass changes. grade is free text ("7", "year 9", "college freshman"); interests is a list
+    ("football", "minecraft") used for analogies; goals ("pass the maths exam"); style (how they like to learn). Ask for name and grade once, one
+    question at a time, then save. Never save secrets."""
+    p = memory.set_profile(name=name, grade=grade, age=age or None, language=language, interests=interests, goals=goals, style=style)
+    return "saved: " + json.dumps(p, ensure_ascii=False)
+
+
+@mcp.tool()
+def memory_remember(fact: str, kind: str = "other") -> str:
+    """Remember ANYTHING you learn about the student, as soon as you learn it, however small: a hobby, a misconception, that they like
+    pictures to words, a strength, an exam date, how they feel about maths. One short sentence each. kind: interest, preference, strength,
+    struggle, misconception, goal, life or other. Everything lands in PERSON.md. Never a password, key or anything secret."""
+    return "remembered" if memory.remember(fact, kind) else "already known"
+
+
+@mcp.tool()
+def person_file() -> str:
+    """Where PERSON.md is: the readable file of everything known about the student (profile, facts, topics and levels). It is rebuilt on
+    every change. Read it with the Read tool if you want the full picture."""
+    return str(memory.person_path())
+
+
+@mcp.tool()
+def memory_forget(words: str) -> str:
+    """Forget remembered facts containing all these words (or clear a profile field by its name, e.g. "grade")."""
+    return f"forgot {memory.forget(words)} item(s)"
+
+
+@mcp.tool()
+def progress_record(topic: str, level: int, gaps: list[str] | None = None, note: str = "") -> str:
+    """After a lesson, record how it went: level 0 (lost) to 5 (taught it back in their own words), the gaps found in their teach-back, and a note.
+    It schedules the next review (1, 3, 7, 14, 30 or 60 days by level). Call it at the end of every topic."""
+    t = memory.record(topic, level, gaps, note)
+    return f"recorded; next review {t['due']}"
+
+
+@mcp.tool()
+def review_due() -> str:
+    """Topics that are due for review today (spaced repetition). Open a session with one quick retrieval question on the most overdue."""
+    d = memory.due()
+    return "; ".join(f"{k} (level {t['level']}, due {t['due']}, gaps: {', '.join(t.get('gaps', [])) or 'none'})" for k, t in d) or "nothing due"
 
 
 @mcp.tool()

@@ -4,3 +4,5 @@ __pycache__/
 *.pyc
 cache/
 .pytest_cache/
+memory.json
+history.log

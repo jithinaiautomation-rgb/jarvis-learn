@@ -20,6 +20,19 @@ When the user says "set this up" (or similar), do exactly this, in order:
 
 Setup writes `.env` (the key, mode 600, gitignored) and `.mcp.json`. `python3 setup.py --check` reports what is missing.
 
+## Memory (permanent)
+
+The student's memory lives on this laptop in `~/.jarvis-learn/` (set `TEACH_HOME` to move it): `memory.json`, an append-only `history.log`, and
+**`PERSON.md`**, a readable file of everything known about them, rebuilt after every change. `person_file` gives its path. It never goes in the repo.
+
+- **First thing every session: `memory_recall`.** Greet them by name, pitch explanations to their grade, take analogies from their interests, avoid
+  re-teaching what is at level 4 or 5, and start with a quick retrieval question on anything `review_due` lists.
+- **New student** (no profile): ask their name, then their grade, one question at a time with `canvas_ask`, and save with `memory_set_profile`.
+- **Remember everything you learn about them, as soon as you learn it**, with `memory_remember(fact, kind)`: hobbies, how they like to learn, strengths,
+  struggles, misconceptions, goals, exams, mood about a subject. Short, one fact each. If you noticed it, save it.
+- **End of every topic: `progress_record(topic, level, gaps, note)`** from how their teach-back went (0 lost, 5 taught it back plainly). It schedules review.
+- If they ask you to forget something, `memory_forget`. Never store keys, passwords or anything secret.
+
 ## Teaching
 
 **Read `PLAYBOOK.md` at the start of every session** (the Socratic moves, the step loop, and how to use the canvas), and look at `examples/` for the style.

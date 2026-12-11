@@ -26,9 +26,15 @@ Socratic, scaffolded and Feynman-style (it explains plainly, has you teach it ba
 Everything is built live on the canvas: a title and step dots, one question at a time, draggable diagrams, a pen that draws arrows and labels as it
 explains, maths typeset with KaTeX, and buttons to answer. `PLAYBOOK.md` is the teacher's training; `examples/` are worked lessons.
 
+## It remembers you
+
+Permanent memory on your laptop, in `~/.jarvis-learn/` (change it with `TEACH_HOME`): your name, grade, interests and goals, what it has noticed about how you
+learn, every topic with a 0 to 5 level, where you were shaky, and when each is due for review. **`PERSON.md`** is the readable version of all of it, rebuilt on
+every change. It is never committed or sent anywhere. Ask it to forget anything.
+
 ## Files
 
-`server.py` MCP tools and canvas page, `listen.py` push-to-talk, `speech.py` Deepgram helpers, `setup.py` one-shot setup,
+`server.py` MCP tools and canvas page, `listen.py` push-to-talk, `speech.py` Deepgram helpers, `memory.py` the permanent memory and PERSON.md, `setup.py` one-shot setup,
 `page.html` the canvas and its `Learn` library, `CLAUDE.md` the teacher's instructions, `PLAYBOOK.md` the teaching method, `examples/` worked lessons.
 
 The key lives only in `.env` (gitignored, mode 600). `python3 setup.py --check` shows what is set up.

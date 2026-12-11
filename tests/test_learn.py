@@ -179,3 +179,71 @@ def test_nothing_starts_until_you_click(monkeypatch):
                          capture_output=True, text=True, timeout=90).stdout
     assert "Click to begin" in out
     assert 'id="lesson"' not in out                      # queued behind the gate, not shown yet
+
+
+@pytest.fixture()
+def mem(tmp_path, monkeypatch):
+    import memory
+    importlib.reload(memory)
+    monkeypatch.setattr(memory, "HOME", tmp_path / "home")
+    return memory
+
+
+def test_memory_profile_facts_and_progress_persist(mem):
+    assert "nobody yet" in mem.summary()
+    mem.set_profile(name="Vaishnav", grade="9", interests=["football"], bogus="x")
+    mem.set_profile(goals="pass maths")                         # only what is given changes
+    mem.remember("Mixes up numerator and denominator")
+    assert mem.remember("mixes up numerator and denominator") is False        # no duplicates
+    mem.record("Fractions", 3, gaps=["equivalent fractions"], note="good with pizza")
+    m = mem.load()                                               # a fresh read, as after a restart
+    assert m["profile"] == {"name": "Vaishnav", "grade": "9", "interests": ["football"], "goals": "pass maths"}
+    assert m["topics"]["Fractions"]["due"] > m["topics"]["Fractions"]["last"]
+    s = mem.summary()
+    assert "Vaishnav" in s and "football" in s and "Fractions (level 3/5" in s and "equivalent fractions" in s
+    assert (mem.HOME / "memory.json").stat().st_mode & 0o777 == 0o600
+    assert "progress" in (mem.HOME / "history.log").read_text()
+
+
+def test_memory_review_schedule_and_forget(mem):
+    from datetime import date, timedelta
+    mem.record("Triangles", 0)                                   # level 0: due again tomorrow
+    mem.record("Entropy", 5)                                     # level 5: due in 60 days
+    assert mem.due() == []
+    assert [k for k, _ in mem.due(date.today() + timedelta(days=2))] == ["Triangles"]
+    assert sorted(k for k, _ in mem.due(date.today() + timedelta(days=61))) == ["Entropy", "Triangles"]
+    mem.remember("Likes football", "interest")
+    mem.set_profile(grade="9")
+    assert mem.forget("football") == 1
+    assert mem.forget("grade") == 1
+    assert "grade" not in mem.load()["profile"] and mem.load()["facts"] == []
+
+
+def test_person_md_collects_everything_known(mem):
+    mem.set_profile(name="Vaishnav", grade="9", interests=["football", "space"])
+    mem.remember("Learns best from pictures", "preference")
+    mem.remember("Thinks heavier things fall faster", "misconception")
+    mem.record("Fractions", 4, gaps=["equivalent fractions"], note="loved the pizza")
+    path = mem.person_path()
+    text = path.read_text()
+    assert path.name == "PERSON.md" and path.parent == mem.HOME
+    for needle in ("# Vaishnav", "**Grade:** 9", "football, space", "## How they like to learn", "Learns best from pictures",
+                   "## Misconceptions to watch for", "heavier things fall faster", "| Fractions | 4/5 |", "equivalent fractions", "loved the pizza"):
+        assert needle in text, needle
+    mem.forget("pictures")                                       # the file follows the memory
+    assert "Learns best from pictures" not in path.read_text()
+
+
+def test_memory_tools_through_the_server(mem, monkeypatch):
+    monkeypatch.setenv("TEACH_PORT", str(free_port()))
+    import server
+    importlib.reload(server)
+    assert "nobody yet" in server.memory_recall()
+    assert "saved" in server.memory_set_profile(name="Vaishnav", grade="9", interests=["space"])
+    assert server.memory_remember("Has a maths test on Friday", "goal") == "remembered"
+    assert server.memory_remember("has a maths test on friday", "goal") == "already known"
+    assert "next review" in server.progress_record("Fractions", 3, ["equivalent fractions"])
+    assert server.review_due() == "nothing due"
+    out = server.memory_recall()
+    assert "Vaishnav" in out and "maths test" in out and "Fractions (level 3/5" in out
+    assert Path(server.person_file()).read_text().startswith("# Vaishnav")
