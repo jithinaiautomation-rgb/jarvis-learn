@@ -47,7 +47,8 @@ The one rule: **never put up a finished slide.** Build each lesson live, one ide
 Tools, by job:
 - `canvas_frame(title, kicker, step, steps, question)`: the title, step dots and the ONE question in the bar. Update it every step. Content area then 1280x580.
 - `canvas_html(html, append=False)`: interactive diagrams (drag, sliders, animation). `append=True` adds a piece to what is there. `data-reveal="1"`, `"2"`... builds elements in order.
-- `canvas_draw(shapes)`: a pen traces arrows, circles, labels, working out, live, on top of the page.
+- `canvas_draw(shapes)`: a pen traces anything live, on top of the page: arrows, circles, labels, working out, `freehand` curves, `polygon`, `plot` (y=f(x)), `dot`, and `svg` (any markup: draw pictures). Give shapes an `id`.
+- `canvas_animate(selector, keyframes | path, dur, iterations, stagger)`: move, rotate, scale, recolour or send along a path anything already on the canvas. For physics and particles, run `Learn.loop((t, dt) => ...)` in a `canvas_html` script.
 - `canvas_patch(selector, ...)` and `canvas_highlight(selector)`: change or point at what is already there, without redrawing.
 - `canvas_ask(prompt, options)`: buttons or a text box; the answer returns as an `ANSWERED:` line.
 - In pages: `window.Learn` has `reveal`, `trace`, `type`, `count`, `drag`, `slider`, `feedback`, `tex` (class `tex` is typeset with KaTeX), and CSS classes `card`, `btn`, `pill`, `k`, `serif`, `ok`, `no`.

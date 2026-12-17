@@ -152,13 +152,30 @@
       if (!window.katex) { setTimeout(function () { Learn.tex(root); }, 400); return; }
       todo.forEach(function (e) { try { window.katex.render(e.textContent, e, { throwOnError: false, displayMode: e.classList.contains('block') }); e.setAttribute('data-done', 1); } catch (_) {} });
     },
+    /** Run fn(t seconds, dt seconds) every frame: simulations, particles, orbits. Returns stop(). All loops stop when the page is cleared. */
+    loop: function (fn) {
+      var on = true, t0 = performance.now(), last = t0;
+      function f(now) { if (!on) return; try { fn((now - t0) / 1000, Math.min(.05, (now - last) / 1000)); } catch (e) { console.error(e); on = false; } last = now; requestAnimationFrame(f); }
+      requestAnimationFrame(f); var stop = function () { on = false; }; Learn._loops.push(stop); return stop;
+    },
+    _loops: [],
+    stopAll: function () { Learn._loops.splice(0).forEach(function (s) { s(); }); },
+    /** Move an element (SVG or HTML) along an SVG path string d over ms; loop true to repeat. Returns stop(). */
+    along: function (elm, d, ms, o) {
+      o = o || {}; var p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); var L = p.getTotalLength(), a = p.getPointAtLength(0), t0 = performance.now(), ok = true;
+      function f(now) { if (!ok) return; var u = (now - t0) / ms; if (u >= 1 && !o.loop) u = 1; else u = u % 1;
+        var q = p.getPointAtLength(L * u), x = q.x - a.x, y = q.y - a.y;
+        if (elm.ownerSVGElement || elm instanceof SVGElement) elm.setAttribute('transform', 'translate(' + x + ',' + y + ')'); else elm.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+        if (u < 1 || o.loop) requestAnimationFrame(f); }
+      requestAnimationFrame(f); var stop = function () { ok = false; }; Learn._loops.push(stop); return stop;
+    },
     /** Send an answer from a canvas control back to the teacher (what canvas_ask waits for). */
     answer: function (id, value) { fetch('/api/answer', { method: 'POST', body: JSON.stringify({ id: id, value: value }) }); }
   };
 
   /* ---------------------------------------------------------------- showing HTML: each <script> in its own function, [data-reveal] builds in order */
   function show(html, append) {
-    if (!append) { layers.innerHTML = ''; ink.innerHTML = ''; inkQ = Promise.resolve(); }
+    if (!append) { Learn.stopAll(); layers.innerHTML = ''; ink.innerHTML = ''; inkQ = Promise.resolve(); }
     idle.style.display = 'none';
     var d = document.createElement('div'); d.className = 'layer'; d.innerHTML = html; layers.appendChild(d);
     var items = [].slice.call(d.querySelectorAll('[data-reveal]')).sort(function (a, b) { return (+a.dataset.reveal) - (+b.dataset.reveal); });
@@ -175,6 +192,24 @@
   /* ---------------------------------------------------------------- live drawing: shapes traced one after another by a pen */
   function el(tag, a) { var e = document.createElementNS(NS, tag); for (var k in a) e.setAttribute(k, a[k]); ink.appendChild(e); return e; }
   var inkQ = Promise.resolve();
+  function smoothPath(pts) {                               // a smooth curve through the points (Catmull-Rom as beziers)
+    if (pts.length < 3) return 'M' + pts.map(function (p) { return p.join(','); }).join(' L');
+    var d = 'M' + pts[0][0] + ',' + pts[0][1];
+    for (var i = 0; i < pts.length - 1; i++) {
+      var p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      d += ' C' + (p1[0] + (p2[0] - p0[0]) / 6) + ',' + (p1[1] + (p2[1] - p0[1]) / 6) + ' ' + (p2[0] - (p3[0] - p1[0]) / 6) + ',' + (p2[1] - (p3[1] - p1[1]) / 6) + ' ' + p2[0] + ',' + p2[1];
+    }
+    return d;
+  }
+  function plotPath(s) {                                   // y = f(x): expr in x (Math functions allowed), mapped to pixels by origin (x0,y0) and scale (sx,sy)
+    var f = new Function('x', 'with(Math){return ' + s.expr + '}'), n = s.steps || 160, x0 = s.x0 || 0, y0 = s.y0 || 0, sx = s.sx || 1, sy = s.sy || 1, d = '', pen = false;
+    for (var i = 0; i <= n; i++) {
+      var x = s.xmin + (s.xmax - s.xmin) * i / n, y = f(x);
+      if (!isFinite(y)) { pen = false; continue; }
+      d += (pen ? ' L' : ' M') + (x0 + x * sx).toFixed(1) + ',' + (y0 - y * sy).toFixed(1); pen = true;
+    }
+    return d || 'M0,0';
+  }
   function drawShape(s) {
     var dur = (s.dur || 0.8) * 1000, col = s.stroke || '#141413', w = s.width || 3, e;
     return sleep(instant ? 0 : (s.delay || 0) * 1000).then(function () {
@@ -191,13 +226,33 @@
         return Learn.trace(e, dur).then(function () { if (s.label) return drawShape({ type: 'text', x: (s.x1 + s.x2) / 2, y: (s.y1 + s.y2) / 2 - 12, text: s.label, color: col, size: s.size || 20, anchor: 'middle' }); });
       }
       var attrs = { fill: 'none', stroke: col, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
-      if (t === 'line') e = el('line', Object.assign(attrs, { x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2 }));
+      if (t === 'dot') {                                   // a filled dot that pops in
+        e = el('circle', { cx: s.x, cy: s.y, r: 0, fill: s.fill || col }); if (s.id) e.setAttribute('id', s.id);
+        if (!instant && e.animate) { e.setAttribute('r', s.r || 8); e.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 450, easing: 'cubic-bezier(.34,1.56,.64,1)' }); e.style.transformBox = 'fill-box'; e.style.transformOrigin = 'center'; }
+        else e.setAttribute('r', s.r || 8);
+        return sleep(instant ? 0 : 300);
+      }
+      if (t === 'svg') {                                   // any SVG markup: each shape in it is pen-traced in turn, then filled
+        var g = el('g', {}); if (s.id) g.setAttribute('id', s.id); g.innerHTML = s.svg;
+        var parts = [].slice.call(g.querySelectorAll('path,line,circle,ellipse,rect,polyline,polygon')), per = Math.max(150, dur / Math.max(1, parts.length));
+        var others = [].slice.call(g.querySelectorAll('text,image')); others.forEach(function (o) { o.style.opacity = 0; });
+        var fills = parts.map(function (p) { var f = p.getAttribute('fill'); p.setAttribute('fill', 'none'); if (!p.getAttribute('stroke')) p.setAttribute('stroke', col); if (!p.getAttribute('stroke-width')) p.setAttribute('stroke-width', w); return f; });
+        return parts.reduce(function (pr, p, i) { return pr.then(function () { return Learn.trace(p, per).then(function () { if (fills[i] && fills[i] !== 'none') { p.style.transition = 'fill .5s'; p.setAttribute('fill', fills[i]); } }); }); }, Promise.resolve())
+          .then(function () { others.forEach(function (o) { o.style.transition = 'opacity .6s'; o.style.opacity = 1; }); });
+      }
+      if (t === 'polygon') e = el('path', Object.assign(attrs, { d: 'M' + s.points.map(function (p) { return p.join(','); }).join(' L') + ' Z' }));
+      else if (t === 'curve' || t === 'freehand') e = el('path', Object.assign(attrs, { d: smoothPath(s.points) }));
+      else if (t === 'plot') e = el('path', Object.assign(attrs, { d: plotPath(s) }));
+      else if (t === 'line') e = el('line', Object.assign(attrs, { x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2 }));
       else if (t === 'circle') e = el('circle', Object.assign(attrs, { cx: s.x, cy: s.y, r: s.r }));
       else if (t === 'ellipse') e = el('ellipse', Object.assign(attrs, { cx: s.x, cy: s.y, rx: s.rx, ry: s.ry }));
       else if (t === 'rect') e = el('rect', Object.assign(attrs, { x: s.x, y: s.y, width: s.w, height: s.h, rx: s.r || 0 }));
       else if (t === 'path') e = el('path', Object.assign(attrs, { d: s.d }));
       else return Promise.resolve();
+      if (s.id) e.setAttribute('id', s.id);
+      if (s.dash) e.setAttribute('stroke-dasharray', s.dash);
       return Learn.trace(e, dur).then(function () {
+        if (s.dash) { e.style.strokeDasharray = s.dash; e.style.transition = 'none'; }
         if (s.fill) { e.style.transition = 'fill .6s'; e.setAttribute('fill', s.fill); }
         if (s.label) return drawShape({ type: 'text', x: s.lx || s.x || s.x1 || 0, y: s.ly || (s.y || s.y1 || 0) - 12, text: s.label, color: col, size: s.size || 20, anchor: 'middle' });
       });
@@ -272,7 +327,17 @@
   var heard = $('heard'), mic = $('mic'), ht = 0;
   var ops = {
     html: function (o) { show(o.html, !!o.append); },
-    clear: function () { layers.innerHTML = ''; ink.innerHTML = ''; inkQ = Promise.resolve(); idle.style.display = 'flex'; stage.classList.remove('framed'); $('bar').className = ''; },
+    animate: function (o) {                                // move or morph anything already on the canvas, live (and again on replay)
+      var list = [].slice.call(document.querySelectorAll(o.selector));
+      list.forEach(function (e, i) {
+        var delay = ((o.delay || 0) + (o.stagger || 0) * i) * 1000, ms = (o.dur || 1) * 1000;
+        if (o.path) { setTimeout(function () { Learn.along(e, o.path, ms, { loop: o.iterations === 0 || o.iterations === 'infinite' }); }, delay); return; }
+        if (e instanceof SVGElement) { e.style.transformBox = 'fill-box'; e.style.transformOrigin = 'center'; }
+        if (e.animate && o.keyframes) e.animate(o.keyframes, { duration: ms, delay: delay, iterations: (o.iterations === 0 || o.iterations === 'infinite') ? Infinity : (o.iterations || 1),
+          direction: o.direction || 'normal', easing: o.easing || 'cubic-bezier(.4,.1,.2,1)', fill: 'forwards' });
+      });
+    },
+    clear: function () { Learn.stopAll(); layers.innerHTML = ''; ink.innerHTML = ''; inkQ = Promise.resolve(); idle.style.display = 'flex'; stage.classList.remove('framed'); $('bar').className = ''; },
     clear_ink: function () { ink.innerHTML = ''; inkQ = Promise.resolve(); },
     draw: function (o) { idle.style.display = 'none'; (o.shapes || []).forEach(function (s) { inkQ = inkQ.then(function () { return drawShape(s); }); }); },
     frame: setFrame, ask: ask, patch: patch, highlight: highlight,

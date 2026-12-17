@@ -230,9 +230,13 @@ def canvas_draw(shapes: list[dict], clear_first: bool = False) -> str:
     """Draw LIVE on top of the canvas: a pen traces each shape one after another while you teach, and text types itself. Use it for
     arrows, circles around things, braces, labels, working out a calculation. Coordinates are in the content area (1280 wide, 580 high
     with a frame, 800 without). Shapes: {type:'line',x1,y1,x2,y2} {type:'arrow',x1,y1,x2,y2,label} {type:'circle',x,y,r} {type:'ellipse',x,y,rx,ry}
-    {type:'rect',x,y,w,h,r} {type:'path',d} {type:'text',x,y,text,size,anchor:'start|middle|end',serif:true}. Common: stroke (colour),
-    fill, width, dur (seconds), delay, label. Calls queue in order, so you can sketch step by step and the student watches it happen.
-    Drawing sits above html and does not move with it."""
+    {type:'rect',x,y,w,h,r} {type:'path',d} {type:'text',x,y,text,size,anchor:'start|middle|end',serif:true}.
+    Draw ANYTHING: {type:'freehand',points:[[x,y],...]} a smooth hand-drawn curve through points; {type:'curve',points} same; {type:'polygon',points};
+    {type:'plot',expr:'sin(x)',xmin,xmax,x0,y0,sx,sy} traces y=f(x) (x0,y0 = pixel origin, sx,sy = pixels per unit; Math functions allowed);
+    {type:'dot',x,y,r,fill} a dot that pops in; {type:'svg',svg:'<circle .../><path .../>'} any SVG markup, each part pen-traced in turn then filled
+    (draw pictures: a piston, a cup, a flame, a person). Common: stroke (colour), fill, width, dash ('8 6'), dur (seconds), delay, label, and id:
+    give a shape an id and you can then move it with canvas_animate('#id', ...) or change it with canvas_patch('#id', ...).
+    Calls queue in order, so you can sketch step by step and the student watches it happen. Drawing sits above html and does not move with it."""
     ensure_page()
     if clear_first:
         canvas_ops[:] = [o for o in canvas_ops if o["op"] != "draw"]
@@ -241,6 +245,29 @@ def canvas_draw(shapes: list[dict], clear_first: bool = False) -> str:
     canvas_ops.append(op)
     send(op)
     return f"drawing {len(shapes)} shapes"
+
+
+@mcp.tool()
+def canvas_animate(selector: str, keyframes: list[dict] | None = None, path: str = "", dur: float = 1.0, iterations: int = 1,
+                   stagger: float = 0.0, delay: float = 0.0, easing: str = "", direction: str = "") -> str:
+    """Animate anything already on the canvas, live: html elements and shapes you drew (give them an id, then use '#id'). Two ways:
+    keyframes, a list of states such as [{transform:'translateX(0px)'},{transform:'translateX(400px) scale(1.5)', opacity:0.4, fill:'#d97757'}]
+    (any CSS property, so move, rotate, scale, fade, recolour); or path, an SVG path string 'M100,300 C300,100 500,500 700,300' to send the element
+    travelling along it (orbits, a particle through a pipe, a ball on a track). iterations=0 repeats forever. stagger offsets each matching
+    element in turn (waves, falling rows). direction 'alternate' bounces back and forth. For anything physical (gravity, collisions, gas particles)
+    write a requestAnimationFrame loop in canvas_html instead: window.Learn.loop((t, dt) => ...) runs every frame and stops when the page clears."""
+    op = {"op": "animate", "selector": selector, "dur": dur, "iterations": iterations, "stagger": stagger, "delay": delay}
+    if keyframes:
+        op["keyframes"] = keyframes
+    if path:
+        op["path"] = path
+    if easing:
+        op["easing"] = easing
+    if direction:
+        op["direction"] = direction
+    canvas_ops.append(op)
+    send(op)
+    return "animating"
 
 
 @mcp.tool()

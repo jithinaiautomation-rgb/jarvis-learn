@@ -64,6 +64,7 @@ Everything is shown, nothing is only said. Choose the tool by the job:
 - **Build it live**: give elements `data-reveal="1"`, `data-reveal="2"` ... and they arrive in order. Add later pieces with `canvas_html(append=True)`.
 - **Draw while you explain**: `canvas_draw` traces arrows, circles, braces and handwritten labels with a pen, one after another. Use it to
   mark the thing being discussed or to work a calculation line by line.
+- **Draw and animate anything**: `canvas_draw` takes `freehand`, `plot` (`sin(x)`), `polygon`, `dot` and `svg` markup (give shapes an `id`); `canvas_animate('#id', path=...)` sends a thing along a track; `Learn.loop` and `Learn.along` in a page script run simulations (gas particles, orbits, pistons) frame by frame.
 - **Change what is there**: `canvas_patch('#answer', text='...', add_class='ok')` instead of redrawing. `canvas_highlight('#part')` for "look here".
 - **Maths**: elements with class `tex` are typeset with KaTeX: `<span class="tex">\frac{3}{4}</span>`; add class `block` for display style.
 - **Ask on the canvas**: `canvas_ask` puts buttons or a text box in the bar; the answer comes back as `ANSWERED:`.

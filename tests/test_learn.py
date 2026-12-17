@@ -90,6 +90,8 @@ def test_server_page_replay_and_mic(monkeypatch):
     assert len(server.canvas_ops) == 2
     server.canvas_html("<u>fresh</u>")
     assert len(server.canvas_ops) == 1
+    import speech
+    monkeypatch.setattr(speech, "enabled", lambda: False)    # the test must not depend on the student's .env
     assert "off" in server.say("hello")
     req = urllib.request.Request(base + "/api/mic", data=json.dumps({"event": "heard", "text": "fractions"}).encode(), headers={"Content-Type": "application/json"})
     assert json.load(urllib.request.urlopen(req))["ok"]
@@ -162,6 +164,37 @@ def test_example_lessons_render_in_a_real_browser(monkeypatch):
     assert "Equal parts" in out and "3 out of 4" in out and "Try the slider" in out
     assert "same amount" in out and ">alpha</button>" in out
     assert not re.search(r"lesson script error: [A-Za-z]", out)
+
+
+@pytest.mark.skipif(not CHROME, reason="needs Chrome")
+def test_draw_anything_and_animate_in_a_real_browser(monkeypatch):
+    import subprocess
+    port = free_port()
+    monkeypatch.setenv("TEACH_PORT", str(port))
+    import server
+    importlib.reload(server)
+    threading.Thread(target=server.run_web, daemon=True).start()
+    time.sleep(0.8)
+    server.ensure_page = lambda: False
+    server.canvas_html("<div id=box style='position:absolute;left:100px;top:100px'>box</div>")
+    server.canvas_draw([
+        {"type": "freehand", "points": [[100, 400], [200, 300], [300, 380], [400, 300]], "id": "hand"},
+        {"type": "plot", "expr": "sin(x)", "xmin": 0, "xmax": 6.28, "x0": 500, "y0": 400, "sx": 50, "sy": 60, "id": "wave"},
+        {"type": "polygon", "points": [[800, 300], [900, 300], [850, 380]], "id": "tri"},
+        {"type": "dot", "x": 1000, "y": 300, "r": 10, "id": "ball"},
+        {"type": "svg", "svg": "<circle cx='1100' cy='300' r='30' fill='#d97757'/><text x='1100' y='360'>svgtext</text>", "id": "pic"},
+    ])
+    server.canvas_animate("#ball", path="M1000,300 C1050,200 1150,400 1200,300", dur=2, iterations=0)
+    server.canvas_animate("#box", keyframes=[{"transform": "translateX(0px)"}, {"transform": "translateX(300px)"}], dur=1)
+    try:
+        out = subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--window-size=1280,800", "--virtual-time-budget=9000", "--dump-dom", f"http://127.0.0.1:{port}/?autostart=1"],
+                             capture_output=True, text=True, timeout=90).stdout
+    except subprocess.TimeoutExpired:
+        pytest.skip("browser did not finish")
+    for ident in ('id="hand"', 'id="wave"', 'id="tri"', 'id="ball"', 'id="pic"'):
+        assert ident in out
+    assert "svgtext" in out
+    assert "translate(" in out                                          # the dot travelled along its path
 
 
 @pytest.mark.skipif(not CHROME, reason="needs Chrome")
