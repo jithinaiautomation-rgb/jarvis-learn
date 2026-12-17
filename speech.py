@@ -46,10 +46,77 @@ def transcribe(pcm_wav: bytes, keyterms: list[str] | None = None) -> str:
         "https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&language=en" + terms,
         data=pcm_wav, headers={"Authorization": f"Token {api_key()}", "Content-Type": "audio/wav"})
     try:
-        r = json.load(urllib.request.urlopen(req, timeout=30))
+        r = json.load(urllib.request.urlopen(req, timeout=20))
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"Deepgram speech-to-text failed ({e.code})")
     return r["results"]["channels"][0]["alternatives"][0]["transcript"].strip()
+
+
+class _Live:
+    """One background event loop for streaming speech to text (started on first use)."""
+    loop = None
+    session = None
+
+    @classmethod
+    def get(cls):
+        if cls.loop is None:
+            import asyncio
+            cls.loop = asyncio.new_event_loop()
+            threading.Thread(target=cls.loop.run_forever, daemon=True).start()
+        return cls.loop
+
+
+class Utterance:
+    """Streams audio to Deepgram WHILE the student talks, so letting go of the key only waits for the last words (about 0.3 s)
+    instead of uploading and transcribing the whole clip (1.5 s or more). feed() raw int16 PCM from any thread; finish() returns the text."""
+
+    def __init__(self, rate: int = 16000, keyterms: list[str] | None = None):
+        import asyncio
+        self.loop = _Live.get()
+        self.q: "asyncio.Queue[bytes | None]" = asyncio.Queue()
+        terms = "".join("&keyterm=" + urllib.parse.quote(t) for t in (keyterms or []))
+        url = (f"wss://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&language=en&encoding=linear16&channels=1"
+               f"&sample_rate={rate}&interim_results=false" + terms)
+        self.fut = asyncio.run_coroutine_threadsafe(self._run(url), self.loop)
+        self.closed = False
+
+    async def _run(self, url: str) -> str:
+        import asyncio
+        import aiohttp
+        if _Live.session is None:
+            _Live.session = aiohttp.ClientSession()
+        texts: list[str] = []
+        async with _Live.session.ws_connect(url, headers={"Authorization": f"Token {api_key()}"}, timeout=aiohttp.ClientWSTimeout(ws_receive=None, ws_close=5)) as ws:
+            async def read():
+                async for m in ws:
+                    if m.type != aiohttp.WSMsgType.TEXT:
+                        break
+                    d = json.loads(m.data)
+                    if d.get("type") == "Results" and d.get("is_final"):
+                        t = d["channel"]["alternatives"][0]["transcript"].strip()
+                        if t:
+                            texts.append(t)
+            reader = asyncio.create_task(read())
+            while (b := await self.q.get()) is not None:
+                await ws.send_bytes(b)
+            await ws.send_str('{"type": "CloseStream"}')     # Deepgram flushes the last words, sends them, then closes
+            await asyncio.wait_for(reader, 6)
+        return " ".join(texts).strip()
+
+    def feed(self, pcm_bytes: bytes):
+        if not self.closed:
+            self.loop.call_soon_threadsafe(self.q.put_nowait, pcm_bytes)
+
+    def finish(self, timeout: float = 8.0) -> str:
+        """The text of everything fed. Raises if streaming failed (the caller falls back to transcribe())."""
+        if not self.closed:
+            self.closed = True
+            self.loop.call_soon_threadsafe(self.q.put_nowait, None)
+        return self.fut.result(timeout)
+
+    def cancel(self):
+        self.closed = True
+        self.fut.cancel()
 
 
 def wav_bytes(pcm, rate: int = 16000) -> bytes:

@@ -33,7 +33,7 @@ PORT = int(os.environ.get("TEACH_PORT", "8780"))
 PTT = os.environ.get("TEACH_PTT", "alt_r" if sys.platform == "darwin" else "f9").lower()
 TOGGLE = os.environ.get("TEACH_TOGGLE", "f10").lower()
 STOP = os.environ.get("TEACH_STOP", "f8").lower()
-TAIL = float(os.environ.get("TEACH_TAIL", "0.45"))
+TAIL = float(os.environ.get("TEACH_TAIL", "0.3"))
 SILENCE = float(os.environ.get("TEACH_SILENCE", "1.3"))
 SPEECH_RMS = float(os.environ.get("TEACH_SPEECH_RMS", "350"))
 KEYTERMS = ["fraction", "denominator", "numerator", "thermodynamics", "entropy", "congruent", "canvas", "photosynthesis", "derivative",
@@ -75,33 +75,66 @@ class Recorder:
         self.stream = sd.InputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=1600, callback=self._cb)
         self.stream.start()
 
+    live: "speech.Utterance | None" = None
+
     def _cb(self, data, frames, t, status):
         block = data[:, 0].copy()
         if self.recording:
             self.frames.append(block)
+            live = self.live
+            if live:
+                live.feed(block.tobytes())
             if float(np.sqrt(np.mean(block.astype(np.float64) ** 2))) > SPEECH_RMS:
                 self.last_loud = time.monotonic()
                 self.heard_speech = True
         else:
             self.preroll.append(block)
 
-    def start(self):
+    def start(self, stream: bool = True):
+        self.stop()
         self.frames = list(self.preroll)
+        try:                                          # start streaming now, so the words are mostly transcribed by the time the key comes up
+            if not stream:
+                raise RuntimeError("batch")
+            live = speech.Utterance(RATE, KEYTERMS)
+            for b in self.frames:
+                live.feed(b.tobytes())
+            self.live = live
+        except Exception:
+            self.live = None
         self.last_loud = time.monotonic()
         self.heard_speech = False
         self.recording = True
 
     def stop(self) -> np.ndarray:
+        """Stop and throw the stream away (the audio is returned)."""
+        pcm, live = self.take()
+        if live:
+            live.cancel()
+        return pcm
+
+    def take(self) -> "tuple[np.ndarray, speech.Utterance | None]":
+        """Stop and keep both: the audio, and the stream that has been transcribing it."""
         self.recording = False
-        return np.concatenate(self.frames) if self.frames else np.zeros(0, dtype=np.int16)
+        live, self.live = self.live, None
+        return (np.concatenate(self.frames) if self.frames else np.zeros(0, dtype=np.int16)), live
 
 
-def handle(pcm: np.ndarray):
+def handle(pcm: np.ndarray, live: "speech.Utterance | None" = None):
     if len(pcm) / RATE < 0.35:
+        if live:
+            live.cancel()
         notify("idle")
         return
     try:
-        text = speech.transcribe(speech.wav_bytes(pcm, RATE), KEYTERMS)
+        text = None
+        if live:
+            try:
+                text = live.finish()
+            except Exception:
+                text = None                           # streaming failed: fall back to sending the whole clip
+        if text is None:
+            text = speech.transcribe(speech.wav_bytes(pcm, RATE), KEYTERMS)
     except Exception as e:
         out(f"ERROR: {e}")
         notify("idle")
@@ -115,7 +148,7 @@ def handle(pcm: np.ndarray):
 
 def selftest():
     rec = Recorder()
-    rec.start()
+    rec.start(stream=False)
     time.sleep(1.5)
     pcm = rec.stop()
     rms = float(np.sqrt(np.mean(pcm.astype(np.float64) ** 2))) if len(pcm) else 0.0
@@ -167,7 +200,7 @@ def main():
             if st["ptt"] or speaking():
                 continue
             if not rec.recording:
-                rec.start()
+                rec.start(stream=False)               # hands-free waits through silence: don't stream (and pay for) it
                 notify("down")
             elif rec.heard_speech and time.monotonic() - rec.last_loud > SILENCE:
                 pcm = rec.stop()
@@ -213,7 +246,7 @@ def main():
                 if st["gen"] != gen:
                     return
                 st["ptt"] = False
-                handle(rec.stop())
+                handle(*rec.take())
             threading.Thread(target=finish, daemon=True).start()
 
     threading.Thread(target=watch_answers, daemon=True).start()
