@@ -305,3 +305,39 @@ def test_taught_tool_through_the_server(mem, monkeypatch):
     importlib.reload(server)
     assert "written to HK.md (2 ideas)" == server.taught("Triangles", ["Same sides, same angles", "Moving does not change them"], {"congruent": "exactly the same shape and size"})
     assert "congruent" in Path(server.hk_file()).read_text()
+
+
+def test_no_window_when_another_server_owns_the_port(monkeypatch):
+    """A second teach server (another Claude session) must not open a window on every call: it reports the clash instead."""
+    import server
+    opened = []
+    monkeypatch.setattr(server, "open_page", lambda: opened.append(1))
+    monkeypatch.setitem(server.web_ok, "ok", False)
+    server.web_ready.set()
+    try:
+        server.ensure_page()
+        assert False, "should have refused"
+    except server.CanvasBusy as e:
+        assert "another teach server" in str(e)
+    assert opened == []
+
+
+def test_simultaneous_calls_open_one_window(monkeypatch):
+    """Tool calls made at the same time, while the first window is still loading, share it."""
+    import threading
+    import server
+    opened = []
+    monkeypatch.setattr(server, "open_page", lambda: opened.append(1))
+    monkeypatch.setitem(server.web_ok, "ok", True)
+    monkeypatch.setitem(server._last_open, "t", 0.0)
+    monkeypatch.setattr(server, "clients", set())
+    server.web_ready.set()
+
+    def connect_soon():
+        threading.Event().wait(0.3)
+        server.clients.add(object())
+    threading.Thread(target=connect_soon).start()
+    calls = [threading.Thread(target=server.ensure_page) for _ in range(3)]
+    [t.start() for t in calls]
+    [t.join() for t in calls]
+    assert opened == [1]

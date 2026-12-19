@@ -34,6 +34,11 @@ answers: list[dict] = []             # what the student answered on the canvas (
 _ask_n = {"n": 0}
 loop: asyncio.AbstractEventLoop | None = None
 state = {"speaking": False, "heard": ""}
+web_ready = threading.Event()        # set once the web server has tried to start
+web_ok = {"ok": False}               # True only if THIS process owns the canvas port
+_open_lock = threading.Lock()
+_last_open = {"t": 0.0}              # when we last launched a window (it may still be loading)
+OPEN_GRACE = 20.0                    # seconds to wait for a launched window before launching another
 
 
 # ---------------------------------------------------------------- web
@@ -146,7 +151,10 @@ def run_web():
         loop.run_until_complete(web.TCPSite(runner, "127.0.0.1", PORT).start())
     except OSError as e:
         print(f"teach: port {PORT} is busy ({e}); set TEACH_PORT", file=sys.stderr, flush=True)
+        web_ready.set()
         return
+    web_ok["ok"] = True
+    web_ready.set()
     loop.run_forever()
 
 
@@ -170,15 +178,31 @@ def open_page():
         webbrowser.open(url)
 
 
+class CanvasBusy(RuntimeError):
+    pass
+
+
 def ensure_page() -> bool:
-    """Open the page if nobody is looking at it. True when it had to be opened (give it a moment to connect)."""
-    if clients:
-        return False
-    open_page()
-    for _ in range(40):
+    """Open the page if nobody is looking at it. True when it had to be opened (give it a moment to connect).
+
+    Never opens a window when another teach server owns the port: that window would show the other server's canvas, never
+    connect to this one, and every later tool call would open yet another. Calls made at the same time (or while a launched
+    window is still loading) share one window instead of each opening their own."""
+    import time
+    web_ready.wait(5)
+    if not web_ok["ok"]:
+        raise CanvasBusy(f"The canvas port {PORT} is held by another teach server (probably another Claude Code session in "
+                         f"this folder). Close that session, or give this one its own TEACH_PORT, then restart Claude Code here.")
+    with _open_lock:
         if clients:
-            break
-        threading.Event().wait(0.1)
+            return False
+        if time.monotonic() - _last_open["t"] > OPEN_GRACE:
+            open_page()
+            _last_open["t"] = time.monotonic()
+        for _ in range(80):
+            if clients:
+                break
+            threading.Event().wait(0.1)
     return True
 
 
